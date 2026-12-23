@@ -50,10 +50,11 @@ const float AURELIA_MIE_G             = 0.78;
 // clear-noon sun then lands near 14-16 and the open sky near 3, the real
 // ~5:1 split between the sun and the sky's diffuse light.
 const float AURELIA_SUN_IRRADIANCE  = 18.0;
-// Full-moon light. Physically 1/400000 of the sun; the dark-adapted eye and
-// the auto exposure make up most of that, and the remainder is a gameplay
-// floor so a moonlit field reads as a night scene rather than a black frame.
-const float AURELIA_MOON_IRRADIANCE = 0.018;
+// Full-moon light. Physically 1/400000 of the sun. What matters on screen is
+// its ratio to the lamps: at 0.018 a lamp-lit wall stood ~240:1 over the night
+// around it, so towns were white dots on black. The launch film lights its
+// nights at about 20:1 (key 0.25 against lamps of 4.2), and so does this.
+const float AURELIA_MOON_IRRADIANCE = 0.10;
 const float AURELIA_GROUND_ALBEDO   = 0.18;
 
 // Reserved texels on LUT row 128.

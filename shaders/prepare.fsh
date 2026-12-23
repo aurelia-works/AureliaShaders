@@ -21,10 +21,19 @@ const bool colortex5Clear = false;
 /* RENDERTARGETS: 5 */
 layout(location = 0) out vec4 aureliaLut;
 
-// Night-sky floor: airglow and starlight, the light that is left on a
-// moonless night far from a city. Faint and blue-shifted on screen by the
-// final pass's Purkinje term, not here.
-const vec3 AURELIA_NIGHT_AIRGLOW = vec3(0.00045, 0.00055, 0.00075);
+// Night-sky floor: a deep navy dome that brightens toward the horizon, the
+// night of the launch film (zenith 0.012 0.022 0.055, horizon 0.045 0.068
+// 0.13 against lamps of 4.2, scaled to this pack's lamps). It is also the
+// night's ambient light, so streets and roofs stay readable without a moon.
+const vec3 AURELIA_NIGHT_ZENITH_GLOW  = vec3(0.0030, 0.0060, 0.0155);
+const vec3 AURELIA_NIGHT_HORIZON_GLOW = vec3(0.0065, 0.0125, 0.0290);
+
+vec3 aureliaNightGlow(vec3 direction, float night, float overcast) {
+    vec3 dome = mix(AURELIA_NIGHT_HORIZON_GLOW, AURELIA_NIGHT_ZENITH_GLOW, pow(max(direction.y, 0.0), 0.55));
+    // A cloud deck hides the airglow and leaves a flatter, greyer dark.
+    dome = mix(dome, vec3(0.0050, 0.0066, 0.0100), 0.7 * overcast);
+    return dome * (night * mix(1.0, 0.45, smoothstep(0.0, -0.55, direction.y)));
+}
 
 // Urban skyglow: city light scattered back down by the low air, warm (sodium
 // and warm-white LED) and hugging the horizon. Night only; overcast doubles
@@ -32,10 +41,32 @@ const vec3 AURELIA_NIGHT_AIRGLOW = vec3(0.00045, 0.00055, 0.00075);
 vec3 aureliaCityGlow(vec3 direction, float night, float overcast) {
 #ifdef AURELIA_CITY_GLOW
     float low = exp(-max(direction.y, 0.0) * 7.0);
-    return vec3(0.0042, 0.0026, 0.0014) * (low * night * (1.0 + overcast));
+    return vec3(0.0050, 0.0034, 0.0018) * (low * night * (1.0 + overcast));
 #else
     return vec3(0.0);
 #endif
+}
+
+// Colour of the clear sky as a photograph keeps it. The scattering above is
+// right about brightness, but twenty steps of white-ish multiple scattering
+// leave a grey band along the horizon, and everything that takes its colour
+// from there goes grey with it: distant hills, haze, and every lake. Noon gets
+// a clean pale blue band under a deeper zenith; a low sun gets its amber near
+// the sun and a rose belt opposite. Only the visible dome is graded: the light
+// on surfaces (the reserved texels) stays as computed.
+vec3 aureliaGradeClearSky(vec3 sky, vec3 direction, vec3 sunDirection) {
+    float up = max(direction.y, 0.0);
+    float low = exp(-3.4 * up);
+    float high = smoothstep(0.18, 0.55, sunDirection.y);
+    float golden = smoothstep(-0.12, 0.02, sunDirection.y) * (1.0 - high);
+    float luma = dot(sky, vec3(0.2126, 0.7152, 0.0722));
+    sky = max(mix(vec3(luma), sky, 1.0 + 0.20 * high + 0.45 * golden), 0.0);
+    vec3 noon = mix(vec3(0.92, 0.98, 1.06), vec3(0.70, 0.99, 1.17), low);
+    vec2 axis = aureliaSunAzimuthAxis(sunDirection);
+    float toward = 0.5 + 0.5 * dot(direction.xz, axis) / max(length(direction.xz), 1e-4);
+    vec3 band = mix(vec3(1.20, 0.92, 0.94), vec3(1.42, 0.95, 0.58), toward);
+    vec3 evening = mix(vec3(1.04, 0.95, 1.06), band, low);
+    return sky * mix(vec3(1.0), noon, high) * mix(vec3(1.0), evening, golden);
 }
 
 void main() {
@@ -68,8 +99,9 @@ void main() {
             ? normalize(vec3(direction.xz, 0.012).xzy) : direction;
         vec3 clear = aureliaScatter(altitude, rayDirection, sunDirection, AURELIA_SUN_IRRADIANCE, moonIrradiance, 20)
                    * mix(1.0, 0.45, below);
+        clear = aureliaGradeClearSky(clear, direction, sunDirection);
         vec3 sky = mix(clear, aureliaOvercastRadiance(direction, underDeck), overcast);
-        sky += AURELIA_NIGHT_AIRGLOW * smoothstep(-0.1, 0.1, direction.y) + aureliaCityGlow(direction, night, overcast);
+        sky += aureliaNightGlow(direction, night, overcast) + aureliaCityGlow(direction, night, overcast);
         aureliaLut = vec4(sky, 1.0);
         return;
     }

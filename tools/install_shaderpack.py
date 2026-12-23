@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Package shaders/ into an Iris-loadable zip and install it into an instance.
 
-    tools/.venv/bin/python tools/install_shaderpack.py
-    tools/.venv/bin/python tools/install_shaderpack.py --dry-run
-    tools/.venv/bin/python tools/install_shaderpack.py --target /path/to/shaderpacks
+    python tools/install_shaderpack.py                         # builds dist/AureliaShaders.zip
+    python tools/install_shaderpack.py --target "%APPDATA%\\.minecraft\\shaderpacks"
+    python tools/install_shaderpack.py --dry-run
+
+It writes to an instance only when --target names its shaderpacks folder.
 
 Iris loads a shaderpack archive whose root contains ``shaders/``. This builds
 exactly that from the working tree, installs it, then re-reads the installed
@@ -24,11 +26,6 @@ import hashlib
 import zipfile
 from pathlib import Path
 
-# The PrismLauncher instance this project is developed against.
-DEFAULT_TARGET = Path(
-    "/Users/Boon/Library/Application Support/PrismLauncher"
-    "/instances/Aurelia Metropolis/minecraft/shaderpacks"
-)
 DEFAULT_NAME = "AureliaShaders.zip"
 
 # Root entries copied alongside shaders/. Iris ignores them; they travel with the
@@ -130,11 +127,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--target", type=Path, default=DEFAULT_TARGET, help="shaderpacks directory")
+    parser.add_argument("--target", type=Path, help="shaderpacks directory to install into; without it the zip stays in dist/")
     parser.add_argument("--name", default=DEFAULT_NAME, help="archive file name")
     parser.add_argument("--build-only", action="store_true", help="build in the tree, do not install")
     parser.add_argument("--dry-run", action="store_true", help="report what would happen and stop")
     args = parser.parse_args(argv)
+    args.build_only = args.build_only or args.target is None
 
     if args.build_only:
         destination = root / "dist" / args.name

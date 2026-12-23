@@ -57,13 +57,15 @@ void main() {
     // Rain: most of the texture's chroma goes to its own luma, leaving a
     // deliberate cool grey-blue bias. Brightness follows the overcast light
     // instead of a fixed gain, dimmed at night with a small cool lift so near
-    // drops stay readable against the navy sky without glowing.
+    // drops stay readable against the navy sky. The night values are scene light,
+    // not display brightness: exposure opens up after dark, and at the daytime
+    // level every streak glowed violet over the lit street behind it.
     float luma = dot(linear, vec3(0.2126, 0.7152, 0.0722));
-    vec3 rain = mix(vec3(luma), linear, 0.35) * vec3(0.88, 0.94, 1.00) * (mix(0.60, 1.00, day) * 0.85)
-              + vec3(0.030, 0.034, 0.041) * (1.0 - 0.65 * day);
+    vec3 rain = mix(vec3(luma), linear, 0.12) * vec3(0.88, 0.94, 1.00) * (mix(0.07, 1.15, day))
+              + vec3(0.0105, 0.0119, 0.0143) * mix(0.35, 1.0, day);
 
     // Snow: white by day; at night a dim cool grey, not an emitter.
-    vec3 flake = linear * mix(0.14, 0.90, day);
+    vec3 flake = linear * mix(0.05, 0.90, day);
 
     vec3 color = mix(rain, flake, snow) * fogTerms.a + fogTerms.rgb;
 

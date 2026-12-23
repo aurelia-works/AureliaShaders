@@ -4,9 +4,8 @@
 // viewHeight declarations.
 
 #ifdef AURELIA_BLOOM
-// Bloom from colortex0's own mip chain (final.fsh asks Iris for it with
-// colortex0MipmapEnabled): no extra target and no extra pass, only the mip
-// rebuild before final. Four levels, each read as a four-tap tent half a
+// Bloom from colortex0's own mip chain (composite2.fsh asks Iris for it with
+// colortex0MipmapEnabled), gathered at half resolution. Four levels, each read as a four-tap tent half a
 // texel of that level apart, so the upsampled squares of the small mips do
 // not show. The blurred image is mixed in, not added: bright areas spread
 // their light into the dark around them while the total stays the same.
@@ -27,10 +26,6 @@ vec3 aureliaBloom(vec2 uv) {
         weight *= 0.75;
     }
     return sum / total;
-}
-
-vec3 aureliaApplyBloom(vec3 color, vec2 uv) {
-    return mix(color, aureliaBloom(uv), 0.10 * AURELIA_BLOOM_STRENGTH);
 }
 #endif
 

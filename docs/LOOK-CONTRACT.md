@@ -126,20 +126,18 @@ All steps run in **linear RGB**; sRGB decode of the Iris inputs happens first
    Euclidean camera distance in blocks. The pack evaluates
    `length(viewPosition)` where `viewPosition` is already camera-relative, so
    this is identical.
-2. **Extinction** (Overworld, `aureliaFogTerms`, `lib/sky.glsl`). Since
-   Phase 5 the haze is a Beer-Lambert medium, not a fog curve:
-   `sigma = 0.0016 * density * (1 + 1.8 * rain)` per block
-   (`AURELIA_HAZE_EXTINCTION`, `lib/look.glsl`; far denser than clean air, or
-   a block world would show no depth within a render distance), and
-   `T = exp(-sigma * d)`. `rain` is Iris `rainStrength` in `[0, 1]`.
-   `density` mirrors the `AURELIA_FOG_DENSITY` option (profile defaults:
-   POTATO `0.85`, LOW `0.90`, BALANCED/ADAPTIVE `1.00`, CINEMATIC `1.20`);
-   the LOD default is `1.00`.
-3. **Height** (`AURELIA_FOG_HAZE`, every profile but Potato). The haze
+2. **Extinction** (Overworld, `aureliaFogTerms`, `lib/sky.glsl`; changed in
+   2.0). `sigma = 0.00085 * density * (1 + 1.8 * rain)` per block
+   (`AURELIA_HAZE_EXTINCTION`, `lib/look.glsl`), and
+   `T = exp(-pow(sigma * d, 1.4))` (`AURELIA_HAZE_CURVE`). The exponent keeps
+   the first hundred blocks clear and lets depth build beyond them. `rain` is
+   Iris `rainStrength` in `[0, 1]`. `density` mirrors the
+   `AURELIA_FOG_DENSITY` option, `1.00` in every profile and in the LOD.
+3. **Height** (`AURELIA_FOG_HAZE`, every profile). The haze
    thins exponentially above `y = 63` with a 90-block scale height, and the
    optical depth along the ray integrates that profile exactly:
    `h0 = cameraY - 63`, `k = (fragmentY - cameraY) / 90`,
-   `base = exp(-max(h0, -40) / 90)`,
+   `base = exp(-max(h0, 0) / 90)`,
    `profile = |k| > 1e-3 ? base * (1 - exp(-k)) / k : base`, and
    `sigma *= clamp(profile, 0.08, 1.6)`.
 4. **In-scatter colour.** The haze glows with the sky just above the
@@ -153,11 +151,18 @@ All steps run in **linear RGB**; sRGB decode of the Iris inputs happens first
    Mie and ozone (`lib/atmosphere.glsl`, a pure function of the sun
    direction and rain), so an LOD renderer reproduces it by evaluating the
    same model, not by sampling this pack's buffers.
+   In the evening the haze is multiplied by
+   `mix(vec3(1), vec3(1.06, 0.99, 0.92), golden)`, where
+   `golden = smoothstep(-0.10, 0.02, sun.y) * (1 - smoothstep(0.20, 0.42, sun.y)) * (1 - rain)`
+   (`aureliaGoldenHour`, `lib/look.glsl`).
 5. **Composite.** With `border = smoothstep(0.78 * far, far, d)` and
    `behind` the LUT radiance along `dir` itself,
    `out = lit * T * (1 - border) + mix(haze * (1 - T), behind, border)`, in
    linear, before exposure and the film curve. The world's edge therefore
    resolves into the sky behind it, seam-free by construction.
+   Where neither the camera nor the surface sees the sky, `haze` and
+   `behind` darken to 12% (`aureliaRoomFog`). Distant terrain is always under
+   the sky, so the LOD skips this step.
 6. **Other media.** The Nether keeps the curve form,
    `f = clamp((1 - exp(-d * 0.0022 * 3 * density)) * (0.80 + 0.20 * rain), 0, 0.78)`
    plus border fog over the last 25% of render distance (`aureliaFogFactor`),
@@ -190,3 +195,38 @@ would risk evaluation-order, precision, include-order, or preset behaviour:
   (`gbuffers_skybasic.fsh`): P3.1 tuning surface, not contract.
 - **Block-light and torch constants** (`lib/lighting.glsl`): presentation,
   P3.2 tuning surface.
+
+## 2.0: lamps, night and exposure
+
+Shared with the ATR launch film, whose values are the reference. A renderer
+that draws distant lights or buildings needs these to match at the seam.
+
+| Quantity | Value | Where |
+| --- | --- | --- |
+| Lamp colour | `(1.00, 0.655, 0.345)` linear | `lib/lighting.glsl` |
+| Lamp irradiance at light level `l` (0..1) | `3.0 * (0.85 l^3 + 0.05 l + 0.55 / (15 (1 - l) + 1)^2)`; times `0.45` by day | `aureliaBlockLight` |
+| Emission of lamp fittings, screens, backlit signs | `3.4`, `1.3`, `0.45` times linear albedo | `lib/materials.glsl` |
+| Moon irradiance | `0.10` (sun `18.0`) | `lib/atmosphere.glsl` |
+| Night dome, zenith and horizon | `(0.0030, 0.0060, 0.0155)`, `(0.0065, 0.0125, 0.0290)`, mixed by `pow(dir.y, 0.55)` | `prepare.fsh` |
+| Darkest exposure the eye adapts to | EV `-4.8` | `lib/exposure.glsl` |
+| Lamp-lit night, once the scene is metered 2 EV above that floor | exposure times `0.62` | `aureliaExposure` |
+| Haze in front of a surface with no sky | down to `0.12`, weighing camera `0.35` and surface `0.65` | `aureliaRoomFog` |
+
+**Clear-sky grade.** The scattering model's visible dome is graded before it
+is stored (`aureliaGradeClearSky`, `prepare.fsh`): a bluer horizon at noon, amber
+toward a low sun and rose opposite it. The haze reads the graded dome, so an LOD
+renderer has to apply the same function. Light on surfaces is not graded.
+
+**Light shafts** (`AURELIA_SHAFTS`, High, Cinematic and Adaptive) are added after
+all geometry, from the shadow map. They need nothing from the LOD, whose terrain
+lies beyond the shadow distance.
+
+**Direction, exposure and weather** come from Iris uniforms and the pack's own
+passes. An LOD that draws linear colour into `colortex0` before the composite
+passes inherits exposure, film curve and bloom, and must not apply its own.
+
+**What ATR and MTR would have to add** for more than this. Iris hands a
+shaderpack one block-light number per vertex and a block ID, nothing else. So
+lamp colour per fitting, signal aspects tinting the track, and headlight beams
+from moving trains need the mod to publish them (for example a small list of
+lights as Iris custom uniforms, or vanilla light blocks following a train).

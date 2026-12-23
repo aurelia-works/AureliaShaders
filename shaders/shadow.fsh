@@ -5,8 +5,8 @@
 uniform sampler2D gtexture;
 uniform float alphaTestRef;
 
-// Allocation and culling are reload-bound Iris constants. 1024 at 96 blocks is
-// the Balanced/Adaptive M1 target; 1536 is intentionally the Cinematic ceiling.
+// Allocation and culling are reload-bound Iris constants. Profiles run from
+// 1024 at 64 blocks (Lite) to 4096 at 160 (Cinematic).
 const int shadowMapResolution = AURELIA_SHADOW_RESOLUTION;
 // Iris 1.7.x parses this directive before GLSL constant folding, so this must
 // expand directly to a numeric literal rather than a float(...) expression.

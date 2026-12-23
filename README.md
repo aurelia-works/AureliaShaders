@@ -1,10 +1,11 @@
 # Aurelia Shaders
 
-Aurelia is a lightweight, original Iris shaderpack for Minecraft Java 1.20.1,
-built for Apple Silicon laptops. The goal is photographic realism (a
-physically based sky, water and materials) at a cost an M1 MacBook Air can
-carry under a heavy modpack such as Aurelia Metropolis. No temporal history,
-no compute, nothing that needs more than a handful of small targets.
+Aurelia is a lightweight, original Iris shaderpack for Minecraft Java 1.20.1 and
+1.20.4. Version 2.0 is tuned on Windows with an RTX 5060 and takes its light from
+the ATR launch film: warm lamp pools, deep navy nights, soft shafts of sun under
+a station roof. The sky, water and materials are physically based. Nothing is
+carried from frame to frame except the exposure, so nothing ghosts, and there is
+no compute. The last version tuned for Apple Silicon is kept as `legacy/mac-1.x`.
 
 ## Pipeline
 
@@ -30,9 +31,13 @@ no compute, nothing that needs more than a handful of small targets.
   column depth, in-scatter lit by the LUT, Snell refraction of the opaque
   copy, Fresnel, SSR and a GGX glint; Snell's window from below
   (`lib/water.glsl`).
-- **One scene target.** `colortex0` is linear `RGBA16F`. `composite` meters
-  the frame into a 1x1 exposure history (`colortex4`); `final` applies eye
-  adaptation, the Purkinje shift, the film curve and the one sRGB transfer,
+- **Light in the air.** `composite` marches the shadow map at half resolution
+  for sun shafts and finds soft contact shade where surfaces meet (High,
+  Cinematic, Adaptive); `composite2` filters both without crossing edges and
+  gathers bloom (`lib/air.glsl`). Iris skips either pass when nothing uses it.
+- **One scene target.** `colortex0` is linear `RGBA16F`. `composite1` meters
+  the frame into a 1x1 exposure history (`colortex4`); `final` smooths edges
+  (`lib/edge_aa.glsl`), then applies eye adaptation, the Purkinje shift, the film curve and the one sRGB transfer,
   plus the optional lens flare, god rays, bloom and sharpening
   (`lib/sun_effects.glsl`, `lib/post.glsl`).
 - **Solid terrain without `discard`.** Opaque blocks draw through
@@ -40,9 +45,9 @@ no compute, nothing that needs more than a handful of small targets.
   skip shading hidden fragments. Cutout blocks keep `gbuffers_terrain`.
 - **Optional shadow map.** One Iris shadow map, directional sun only. Receivers
   sample `shadowtex0` with hardware depth comparison, so one fetch is already a
-  bilinear four-sample PCF. Tiers cost 1, 2 or 4 fetches (`Maximum shadow
-  filter` 1, 2, 3; tier 3 may adapt down to two or one fetch with Adaptive
-  shadow filtering). Potato turns the map off and also empties the caster pass.
+  bilinear four-sample PCF. Tiers cost 1, 2, 4 or 9 fetches (`Maximum shadow
+  filter` 1 to 4; tier 3 may adapt down to two or one fetch with Adaptive
+  shadow filtering). Turning shadows off also empties the caster pass.
 - **Frame-constant hoisting.** Sun and moon directions and their light are
   computed once per vertex and cross to the fragment stage as `flat`
   varyings (`lib/look.glsl`). Terrain, entity and textured fog is computed
@@ -52,36 +57,35 @@ no compute, nothing that needs more than a handful of small targets.
 
 ## Profiles
 
-| Profile | Shadows | Sky / clouds | Water | Intent |
-| --- | --- | --- | --- | --- |
-| Potato | off | flat sky, plain clouds | vanilla | cheapest; MakeUp-Potato class |
-| Low | 512 map, 64 blocks, 1 fetch | on | surface only | Intel / M1 8 GB integrated |
-| Balanced | 1024 map, 96 blocks, 1 fetch | on | all effects | default; 2020 M1 Air at 1080p, 8 chunks |
-| Cinematic | 1536 map, 128 blocks, 4 fetches | on | all effects | quality ceiling |
-| Adaptive | 1024 map, 96 blocks, 1 or 4 fetches | on | all effects | Balanced allocation, filter budget follows frame time |
+| Profile | Shadow map | Adds | For |
+| --- | --- | --- | --- |
+| Lite | 1024, 64 blocks | sky, water, waving plants | integrated graphics |
+| Balanced (default) | 1536, 96 blocks | bloom, smooth edges, puddles and sharp reflections, high clouds, lens flare | everyday play |
+| High | 2048, 128 blocks | light shafts, contact shade, blurred reflections on satin floors | mid-range cards |
+| Cinematic | 4096, 160 blocks | more shaft and reflection steps | screenshots and video |
+| Adaptive | 1536, 96 blocks | shafts and contact shade; the shadow filter follows the frame rate | uneven loads |
 
-Map size and distance are reload-bound Iris options and never change at
-runtime. Adaptive uses a CPU-side smoothed frame-time uniform (8-tick
-degradation, 80-tick recovery) and changes only the shadow filter. Offline
-GPU time at 1080p on the M1 (`tools/bench_gpu.py`, preview city scene):
-Potato 6.8 ms, Low 8.0, Balanced 9.5, Cinematic 11.1; in-game numbers are
-still to be confirmed (`docs/PHASE5.md`).
+Median frame time in ms, RTX 5060 8 GB and i5-14400F, Minecraft 1.20.1, Iris
+1.7.6, render distance 16, St Pancras built with ATR, three interleaved runs:
 
-Phase 4 effects (`docs/PHASE4.md`), each an option: waving plants and leaves
-and height fog with sun haze from Low up; rain wetness and puddles, a high
-cirrus layer and a lens flare from Balanced up; god rays and bloom in
-Cinematic only; sharpening off everywhere (Post screen). Ice is opaque except
-in Cinematic. `Entity shadows` is Off below Balanced, Player only in Balanced
-and Adaptive, All in Cinematic. Balanced targets 80+ FPS at 1080p on the M1 Air; raise
-Minecraft's own FPS cap (`maxFps`) to see it.
+| Scene | 1.x Balanced | Lite | Balanced | High | Cinematic | MakeUp 9.6b Medium |
+| --- | --- | --- | --- | --- | --- | --- |
+| Night hall, 1080p | 2.36 | 2.22 | 2.38 | 3.10 | 3.26 | 3.15 |
+| Noon front, 1080p | 1.32 | 1.19 | 1.36 | 1.88 | 2.45 | 1.95 |
+| Night hall, 4K | 3.90 | 3.42 | 4.39 | 6.55 | 7.77 | 6.39 |
+| Noon front, 4K | 2.74 | 2.50 | 3.19 | 4.61 | 5.71 | 5.54 |
+
+At 1080p the processor sets much of the time; the 4K rows show the graphics cost.
+No other card has been measured. Every effect has its own switch, and map size,
+distance and most effects take a shader reload.
 
 ## Installation
 
-1. Install Minecraft Java 1.20.1 with Fabric and a compatible Iris release.
+1. Install Minecraft Java 1.20.1 or 1.20.4 with Fabric and a compatible Iris release.
 2. Zip the *contents* of this repository so `shaders/` is at the archive root,
    or copy this folder into `.minecraft/shaderpacks/`
-   (`tools/install_shaderpack.py` builds that zip and installs it into the dev
-   instance).
+   (`tools/install_shaderpack.py` builds that zip and writes it to `dist/`, or
+   to the folder named with `--target`).
 3. In Iris: Video Settings -> Shader Packs -> **Aurelia Shaders**.
 4. Pick a profile, then reload shaders after changing any compile-time option.
 5. Debug view (Debug screen) shows lighting, frame pacing, final-colour bypass,

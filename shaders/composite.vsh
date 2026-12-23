@@ -1,7 +1,12 @@
 #version 330 compatibility
 
-// 1x1 metering pass (colortex4); see composite.fsh.
+// Half-resolution air pass (colortex7); see composite.fsh.
+
+#define AURELIA_FRAME_VERTEX
+#include "/lib/color.glsl"
+#include "/lib/look.glsl"
 
 void main() {
     gl_Position = ftransform();
+    aureliaWriteFrameConstants();
 }

@@ -1,0 +1,1 @@
+{"required":true,"package":"radiance.mixin","compatibilityLevel":"JAVA_17","client":["GameRendererMixin","WindowMixin"],"injectors":{"defaultRequire":1}}

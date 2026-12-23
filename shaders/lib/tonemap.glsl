@@ -49,7 +49,8 @@ const float AURELIA_FILM_CENTER = 0.6365;
 const float AURELIA_FILM_FLOOR  = 0.0061082;   // the sigmoid at t = 0
 const float AURELIA_FILM_SCALE  = 1.0614220;   // 1 / (sigmoid(1) - sigmoid(0))
 const float AURELIA_FILM_INSET  = 0.14;
-const float AURELIA_FILM_OUTSET = 1.12;
+const float AURELIA_FILM_OUTSET = 1.18;
+const float AURELIA_FILM_PRINT  = 0.62;
 
 vec3 aureliaFilm(vec3 color) {
     const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
@@ -60,7 +61,9 @@ vec3 aureliaFilm(vec3 color) {
     vec3 display = (1.0 / (1.0 + exp(-AURELIA_FILM_SLOPE * (t - AURELIA_FILM_CENTER))) - AURELIA_FILM_FLOOR)
                  * AURELIA_FILM_SCALE;
     float mean = dot(display, luma);
-    return clamp(mean + (display - mean) * AURELIA_FILM_OUTSET, 0.0, 1.0);
+    display = clamp(mean + (display - mean) * AURELIA_FILM_OUTSET, 0.0, 1.0);
+    // The launch film's print contrast: a fifth of an S-curve.
+    return mix(display, display * display * (3.0 - 2.0 * display), AURELIA_FILM_PRINT);
 }
 
 vec3 aureliaGrade(vec3 color) {

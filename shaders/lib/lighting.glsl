@@ -26,25 +26,52 @@ uniform vec3 shadowLightPosition;
 
 #include "/lib/shadows.glsl"
 
-// Block light: 2700 K-ish, between a candle flame and a warm-white bulb.
-const vec3  AURELIA_BLOCK_LIGHT_COLOR = vec3(1.00, 0.58, 0.28);
-const float AURELIA_BLOCK_LIGHT       = 2.4;
+// Block light: the launch film's warm hall lamp (4.2, 2.75, 1.45), normalised.
+const vec3  AURELIA_BLOCK_LIGHT_COLOR = vec3(1.00, 0.655, 0.345);
+const float AURELIA_BLOCK_LIGHT       = 3.0;
+// By day lamps compete with the sky: the film runs them at 0.4 of their night
+// level at dusk, or every torch in the shade outshines the sky around it.
+const float AURELIA_BLOCK_LIGHT_DAY   = 0.45;
 // Light that reaches everywhere, even a sealed cave: keeps black from being
 // pure black. AURELIA_NIGHT_LIFT scales it (0.16 is the reference).
-const float AURELIA_MIN_LIGHT         = 0.0035;
+const float AURELIA_MIN_LIGHT         = 0.011;
+// Daylight that has bounced into an enclosed space off lit ground and walls.
+// Only where the sky light level says the sky is near but mostly hidden.
+const float AURELIA_ROOM_BOUNCE       = 0.60;
 // Interreflection: light the LUT's sky integral cannot see, bounced between
 // nearby sunlit walls, streets and foliage. Physically the open sky alone
 // leaves a shaded wall about three stops under a sunlit one; neighbouring
 // lit surfaces lift that to the two-and-a-bit stops a city street shows.
 const float AURELIA_SKY_FILL          = 1.35;
+const float AURELIA_SKY_FILL_COLOUR   = 0.55; // how much of the sky's blue its fill light keeps
 
 // Block light irradiance at a light level (0..1). Level 15 is the source's
-// own block; each step is a block further away. An inverse square of that
-// distance, plus a slow tail so the far edge of a lit area does not vanish.
+// own block; each step is a block further away. A pure inverse square of that
+// distance is right for one bare bulb, but Minecraft's level already merges a
+// whole ceiling of lamps into one number, and it left halls black between
+// small hot spots; the film's broad 0.8 l^2 + 0.1 l lit a whole platform evenly.
+// The cube sits between them: wide pools with real shade between two lamps.
+// The inverse-square term keeps a hotter core at the lamp.
+float aureliaBlockFalloff(float level) {
+    float distance = 15.0 * (1.0 - level) + 1.0;
+    return level * (0.85 * level * level + 0.05) + 0.55 / (distance * distance);
+}
+
 vec3 aureliaBlockLight(float level) {
-    float distance = 15.0 * (1.0 - clamp(level, 0.0, 1.0));
-    float falloff = 1.0 / ((distance + 1.0) * (distance + 1.0)) + 0.045 * level * level;
-    return AURELIA_BLOCK_LIGHT_COLOR * (AURELIA_BLOCK_LIGHT * falloff * smoothstep(0.0, 0.07, level));
+    level = clamp(level, 0.0, 1.0);
+    float day = aureliaNoSky() ? 0.0 : aureliaSunVisibility();
+    return AURELIA_BLOCK_LIGHT_COLOR * (AURELIA_BLOCK_LIGHT * AURELIA_LAMP_LIGHT * mix(1.0, AURELIA_BLOCK_LIGHT_DAY, day)
+         * aureliaBlockFalloff(level) * smoothstep(0.0, 0.07, level));
+}
+
+// Light bounced into a room from the daylight outside it: the ground bounce
+// the LUT already holds, strongest where the sky level is halfway (inside a
+// doorway, under a deep canopy) and gone in the open, where the sky integral
+// covers it, and in sealed rooms. Floors face it least, ceilings most.
+vec3 aureliaRoomBounce(vec3 n, float skyLevel, float skyVisibility) {
+    float enclosed = max(skyLevel - skyVisibility, 0.0);
+    return aureliaLutTexel(AURELIA_LUT_SKY_DOWN).rgb * vec3(1.10, 1.00, 0.86)
+         * (AURELIA_ROOM_BOUNCE * AURELIA_BOUNCE_LIGHT * enclosed * (1.0 - 0.6 * n.y));
 }
 
 // --- Rain on surfaces ------------------------------------------------------------
@@ -222,31 +249,39 @@ vec3 aureliaShade(vec3 albedo, vec3 n, vec2 lightLevel, vec3 playerPosition, Aur
     if (!aureliaNoSky()) {
         vec3 sunLight = aureliaSunLight() * directThrough * (shadowTerms.x * openSky * AURELIA_DIRECT_LIGHT);
         vec3 moonLight = aureliaMoonLight() * directThrough * (shadowTerms.y * openSky);
-        color += aureliaDirect(albedo, n, v, sunDir, sunLight, m, f0, alpha, NdotV);
-        color += aureliaDirect(albedo, n, v, moonDir, moonLight, m, f0, alpha, NdotV);
+        // One of the two is always down or in shadow; its terms are all zero.
+        if (sunLight.r > 1e-5) color += aureliaDirect(albedo, n, v, sunDir, sunLight, m, f0, alpha, NdotV);
+        if (moonLight.b > 1e-5) color += aureliaDirect(albedo, n, v, moonDir, moonLight, m, f0, alpha, NdotV);
     }
 
     // Indirect: sky dome, block light and the floor, through the vertex AO.
     vec3 envSpecular = aureliaEnvBrdf(f0, NdotV, roughness);
     vec3 diffuseWeight = albedo * ((1.0 - m.metal) / AURELIA_PI) * (1.0 - envSpecular);
     vec3 skyIrradiance = aureliaNoSky() ? vec3(0.0) : aureliaSkyAmbient(n, sunDir) * (skyVisibility * skyTint);
+    // The eye white-balances to its surroundings. Left at the sky's own blue,
+    // every shaded wall and every hall under a glass roof read as teal.
+    skyIrradiance = mix(vec3(aureliaLuma(skyIrradiance)), skyIrradiance, AURELIA_SKY_FILL_COLOUR)
+                  * mix(vec3(1.0), vec3(1.22, 0.98, 0.72), aureliaGoldenHour());
+    vec3 room = aureliaBlockLight(lightLevel.x);
+    room += aureliaNoSky() ? aureliaNoSkyAmbient() * 1.5 : aureliaRoomBounce(n, skyLevel, skyVisibility);
     vec3 indirect = skyIrradiance * (AURELIA_SKY_FILL + 0.4 * m.translucency)
-                  + aureliaBlockLight(lightLevel.x)
-                  + vec3(AURELIA_MIN_LIGHT * (AURELIA_NIGHT_LIFT / 0.16));
-    if (aureliaNoSky()) indirect += aureliaNoSkyAmbient() * 1.5;
+                  + room + vec3(AURELIA_MIN_LIGHT * (AURELIA_NIGHT_LIFT / 0.16));
     color += diffuseWeight * indirect * ao;
+    // The room itself, seen in glossy and metal surfaces. Without it steel
+    // under a station roof reflected only a sky it could not see: black.
+    color += envSpecular * room * (ao / AURELIA_PI);
 
     // Sky reflection. Rough lobes see an average of the dome, so they fade to
     // the irradiance; the sky light level squared stands in for occlusion of
     // the reflected ray indoors. deferred.fsh swaps in SSR where it hits.
-    if (!aureliaNoSky()) {
+    if (!aureliaNoSky() && skyVisibility > 0.01) {
         vec3 r = reflect(-v, n);
         r.y = max(r.y, -0.2);
         vec3 reflected = mix(aureliaSkyRadiance(r, sunDir) * skyTint, skyIrradiance / AURELIA_PI, roughness);
         color += envSpecular * reflected * (skyVisibility * skyVisibility * mix(ao, 1.0, m.smoothness));
     }
 
-    color += albedo * m.emission;
+    color += albedo * (m.emission * AURELIA_LAMP_GLOW);
     return color;
 }
 

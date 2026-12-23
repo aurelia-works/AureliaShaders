@@ -1,35 +1,36 @@
-# Handoff — AureliaShaders Phase 5 (2026-10-19)
+# Handoff: Aurelia Shaders 2.0, Project Radiance (2026-12-23)
+
+Branch `radiance/2.0`, worktree `C:\Users\itsel\radiance\AureliaShaders`. Nothing is committed or pushed.
 
 ## Done
-- `ebc356d`: Phase 5 realism pass, plus the Iris atlas fix (gbuffers read only colortex4+; sky LUT → colortex5, opaque copy → colortex6; validator guard).
-- Next commit on `perf/luxium-parity`: in-game checklist fixes and the Potato speedup.
-  - End: `aureliaNoSky()` = `hasCeiling || !hasSkylight` (lib/sky.glsl) gates sun, sky light, flare and god rays; `AURELIA_END_AMBIENT`.
-  - Nether lava was cream. The no-sky EV floor was -6.4 and is now -4.0 (`AURELIA_EV_MIN_NO_SKY`). Ambient and fog are x5.28 and lava emission is 0.5.
-  - Rain: water and glass sun glints fade with (1 - rain)^2.
-  - Potato: `program.deferred.enabled = false` when SSR, the cloud layer and refraction are all off. The log confirms Iris skips it.
-  - Results are written up in `docs/PHASE5.md` under "In-game results".
+- Film-look lighting, exposure, sky, clouds, wet streets, light shafts, contact shade, edge AA.
+- Profiles Lite, Balanced (default), High, Cinematic, Adaptive. Every effect has its own switch.
+- Block IDs and lamp materials for ATR and MTR blocks; `tools/ingame/` drives an isolated game for shots and timing.
+- Package `dist/AureliaShaders-2.0.zip`. Old Mac version: branch `legacy/mac-1.x` (97e206b) and zips in `C:\Users\itsel\radiance\legacy`.
+- Gallery `C:\Users\itsel\radiance\AureliaShaders-2.0-gallery.html` (all images inside).
 
-## In-game results (ClaudeShader, M1, 1080p, RD 8, town view)
-- PASS: noon town and lake, sunset, rain, night, underwater, Nether, End, Potato.
-- fps: vanilla 180-193 | Potato 67-79 | Low 45-62 | Balanced 39-46 | Complementary (Jah's low settings) 39-40.
-- Not covered: SSR on polished stone. This world has no stone city.
+## Results (RTX 5060, i5-14400F, 1.20.1, render distance 16)
+- Validator: 147 option combinations. `tools/test_*.py`: 17 of 17 pass.
+- Balanced against 1.x Balanced: 1080p +1% to +3%, 4K +13% to +16%, so the 10% target is met at 1080p only.
+- Balanced takes 31% to 42% less time than MakeUp Medium at 4K. Slowest profile, 4K: Cinematic, 129 FPS.
+- Blind review out of 10: see the gallery. Average 5.9 (Balanced), 5.7 (High), 5.6 (MakeUp Medium), 3.6 (1.x). Nothing reached 9.
 
-## State
-- Validator: PASS, 115 combinations. All 14 `tools/test_*.py`: PASS with `tools/.venv/bin/python`.
-- ClaudeShader has the current tree installed. Pack options are restored to the original settings (DIRECT_LIGHT 1.05, SHADOW_ADAPTIVE off). Player in creative.
+## Known faults
+- A ring shows on water where Aurelia LOD water begins. Needs the LOD to use this pack's water colour (docs/LOOK-CONTRACT.md).
+- Shafts are faint in the hall at dusk and golden hour. Station floors look cool by day. Clouds still look soft and smeared close up. Land at night by a lake is near black.
+- Nether faces with no light at the edge of a short render distance are pure black.
+- Balanced leaves shafts and contact shade off for speed.
+
+## Not tested
+- RTX 3070 Ti, AMD, Intel, macOS. Moving trains, headlights, signals, live displays, underground stations, a busy city.
 
 ## Next
-1. Merge to main, push and cut a release zip when Jah says.
-2. Optional: IDs for MTR/Create blocks. Lava a touch more saturated (Soul Sand fog greys it).
-3. Optional perf: the Balanced terrain pass (~5.8 ms offline) is the remaining cost, spread across features with no single hotspot.
-
-## Known gaps
-- The offline preview does not model Iris's colortex4+ rule. The validator covers it.
-- Never stage `.workbuddy-ai/` (another tool's memory).
+1. Jah plays with it and answers the check-in page. 2. Commit and PR when Jah says.
+3. LOD water ring, together with the Aurelia LOD session.
 
 ## Resume
 ```
-cd "~/Downloads/PROJECTS/GITHUB REPOS/AureliaShaders"
-python3 tools/validate_shaderpack.py && for t in tools/test_*.py; do tools/.venv/bin/python $t | tail -1; done
-python3 tools/install_shaderpack.py --target "~/Library/Application Support/PrismLauncher/instances/ClaudeShader/minecraft/shaderpacks" --name AureliaShaders-Phase5.zip
+cd C:\Users\itsel\radiance\AureliaShaders
+python tools/validate_shaderpack.py
+python tools/ingame/session.py start --world station   # wait for the MEASURING lock before timing
 ```

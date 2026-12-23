@@ -47,5 +47,5 @@ void main() {
     gl_Position += gl_ModelViewProjectionMatrix * vec4(wave, 0.0);
     playerPosition += wave;
 #endif
-    fogTerms = aureliaFogTerms(playerPosition, AURELIA_FOG_DENSITY, rainStrength);
+    fogTerms = aureliaRoomFog(aureliaFogTerms(playerPosition, AURELIA_FOG_DENSITY, rainStrength), lmcoord.y);
 }

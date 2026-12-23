@@ -54,12 +54,27 @@ float aureliaShadowTwoTap(vec3 screenPosition, vec2 texel) {
                   aureliaShadowTap(screenPosition, texel, -o));
 }
 
-// Tier budget (fetches): FILTER_MAX 1 -> 1, 2 -> 2, 3 -> 4.
+// Nine filtered taps on a fixed 3x3 grid 1.6 texels apart, tent weighted: a
+// soft edge about six texels wide with no noise to average away.
+float aureliaShadowNineTap(vec3 screenPosition, vec2 texel) {
+    float sum = 0.0;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            float weight = (2.0 - abs(float(x))) * (2.0 - abs(float(y)));
+            sum += weight * aureliaShadowTap(screenPosition, texel, 1.6 * vec2(x, y));
+        }
+    }
+    return sum / 16.0;
+}
+
+// Tier budget (fetches): FILTER_MAX 1 -> 1, 2 -> 2, 3 -> 4, 4 -> 9.
 float aureliaShadowFiltered(vec3 screenPosition, vec2 texel) {
 #if AURELIA_SHADOW_FILTER_MAX == 1
     return aureliaShadowOneTap(screenPosition, texel);
 #elif AURELIA_SHADOW_FILTER_MAX == 2
     return aureliaShadowTwoTap(screenPosition, texel);
+#elif AURELIA_SHADOW_FILTER_MAX == 4
+    return aureliaShadowNineTap(screenPosition, texel);
 #else
     #ifdef AURELIA_SHADOW_ADAPTIVE
         // Phase 1 8-tick-down / 80-tick-up smoothed quality signal; only
@@ -98,7 +113,14 @@ float aureliaShadowReceive(vec3 playerPosition, vec3 worldNormal, vec3 lightDire
 
     float ndl = max(dot(worldNormal, lightDirection), 0.0);
     float sinTheta = sqrt(max(1.0 - ndl * ndl, 0.0));
-    viewPos += (mat3(shadowModelView) * worldNormal) * (texelWorld * (0.35 + 0.85 * sinTheta));
+#if AURELIA_SHADOW_FILTER_MAX == 4
+    // The nine-tap filter reaches 2.1 texels out where the others reach 1.25;
+    // with their offset its outer taps found the surface itself on slopes.
+    const float reach = 1.7;
+#else
+    const float reach = 1.0;
+#endif
+    viewPos += (mat3(shadowModelView) * worldNormal) * (texelWorld * reach * (0.35 + 0.85 * sinTheta));
 
     vec3 shadowScreen;
     shadowScreen.xy = (viewPos.xy * scale + shadowProjection[3].xy);
@@ -111,13 +133,13 @@ float aureliaShadowReceive(vec3 playerPosition, vec3 worldNormal, vec3 lightDire
 
     vec2 texel = vec2(1.0 / res);
     float border = min(min(shadowScreen.x, shadowScreen.y), min(1.0 - shadowScreen.x, 1.0 - shadowScreen.y));
-    if (border <= 2.0 * texel.x) return 1.0;
+    if (border <= 3.0 * texel.x) return 1.0;
 
     float filtered = aureliaShadowFiltered(shadowScreen, texel);
 
     // Fade only the map boundary, and lighten contrast in rain where direct
     // sunlight is already reduced by the forward-light weather term.
-    float edgeFade = smoothstep(2.0 * texel.x, 0.025, border);
+    float edgeFade = smoothstep(3.0 * texel.x, 0.025, border);
     float strength = AURELIA_SHADOW_STRENGTH * (1.0 - AURELIA_RAIN_SHADOW_SOFTEN * rain);
     return mix(1.0, mix(1.0, filtered, strength), edgeFade);
 }

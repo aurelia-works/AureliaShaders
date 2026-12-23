@@ -1,0 +1,2 @@
+{"schemaVersion":1,"id":"radiance_harness","version":"1","name":"Radiance harness","environment":"client",
+ "entrypoints":{"client":["radiance.Harness"]},"mixins":["radiance.mixins.json"],"depends":{"fabric-api":"*"}}

@@ -61,6 +61,21 @@ AureliaMaterial aureliaMaterial(int id, vec3 albedo) {
         // Torches, lanterns, campfires: only the flame and the glass glow.
         float hot = smoothstep(0.55, 0.90, luma) * step(albedo.b, albedo.r + 0.05);
         m.emission = 4.0 * hot; m.smoothness = 0.35; m.porosity = 0.0;
+    } else if (id == 10023) {
+        // Lamp fittings: a white diffuser set in steel. Only the diffuser
+        // glows; steel and painted soffits stay under the threshold.
+        float peak = max(albedo.r, max(albedo.g, albedo.b));
+        m.emission = 3.4 * smoothstep(0.72, 0.92, peak); m.smoothness = 0.45; m.porosity = 0.0;
+    } else if (id == 10024) {
+        // Screens: the bright pixels are light, the bezel and the black are not.
+        float peak = max(albedo.r, max(albedo.g, albedo.b));
+        m.emission = 1.3 * smoothstep(0.42, 0.75, peak); m.smoothness = 0.80; m.porosity = 0.0;
+    } else if (id == 10025) {
+        // Backlit signs: the whole face glows a little, enough to read by.
+        m.emission = 0.45 * smoothstep(0.02, 0.30, luma); m.smoothness = 0.60; m.porosity = 0.0;
+    } else if (id == 10034) {
+        // Painted, brushed or galvanised steelwork: satin, not a mirror.
+        m.smoothness = 0.56; m.f0 = 0.09; m.porosity = 0.0;
     } else if (id == 10030) {
         // Metal: bright texels are polished face, dark ones are seams and grime.
         m.metal = 1.0; m.f0 = 1.0;

@@ -265,7 +265,7 @@ def validate_settings(shaders_root: Path) -> PackOptions:
     """Check presets, screens and lang against ``lib/options.glsl``."""
     options = read_options(shaders_root)
     profiles = read_profiles(shaders_root)
-    expected_profiles = {"POTATO", "LOW", "BALANCED", "CINEMATIC", "ADAPTIVE"}
+    expected_profiles = {"LITE", "BALANCED", "HIGH", "CINEMATIC", "ADAPTIVE"}
     if set(profiles) != expected_profiles:
         raise ValueError(f"profiles mismatch: expected {sorted(expected_profiles)}, found {sorted(profiles)}")
     for profile, assignments in profiles.items():

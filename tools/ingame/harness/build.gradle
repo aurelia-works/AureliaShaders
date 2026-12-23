@@ -1,0 +1,12 @@
+// Dev-only capture and frame-time harness for the in-game bench (tools/ingame/run.py). Never shipped with the pack.
+plugins { id 'fabric-loom' version '1.6-SNAPSHOT' }
+version = '1'
+base { archivesName = 'radiance-harness' }
+repositories { mavenCentral() }
+dependencies {
+    minecraft 'com.mojang:minecraft:1.20.1'
+    mappings 'net.fabricmc:yarn:1.20.1+build.10:v2'
+    modImplementation 'net.fabricmc:fabric-loader:0.18.6'
+    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.92.7+1.20.1'
+}
+tasks.withType(JavaCompile).configureEach { it.options.release = 17; it.options.encoding = 'UTF-8' }

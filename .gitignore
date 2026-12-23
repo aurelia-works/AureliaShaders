@@ -36,3 +36,6 @@ venv/
 # tools/ is tracked, the images and the built scene cache are not.
 preview/
 tools/.cache/
+
+# Packaged shaderpack (tools/install_shaderpack.py)
+dist/

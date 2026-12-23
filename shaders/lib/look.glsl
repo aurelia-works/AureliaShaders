@@ -121,6 +121,14 @@ float aureliaHorizonFactor(float height) {
     return 1.0 - smoothstep(0.05, 0.48, max(height, 0.0));
 }
 
+// Golden hour, 0..1: full while the sun stands between the horizon and about
+// 12 degrees, gone by 25. Shades, haze and exposure follow it together, so the
+// evening is a warm, deeper picture instead of noon with a longer shadow.
+float aureliaGoldenHour() {
+    float height = aureliaSunHeight();
+    return smoothstep(-0.10, 0.02, height) * (1.0 - smoothstep(0.20, 0.42, height)) * (1.0 - rainStrength);
+}
+
 // --- Sun colour -------------------------------------------------------------
 
 vec3 aureliaSunColor(float height) {
@@ -195,7 +203,10 @@ const float AURELIA_FOG_MAX        = 0.78;
 
 // Phase 5 aerial perspective (lib/sky.glsl aureliaFogTerms): haze extinction
 // per block at the ground layer, thinning with height above it.
-const float AURELIA_HAZE_EXTINCTION    = 0.0016;
+const float AURELIA_HAZE_EXTINCTION    = 0.00085;
+// Above 1 the near air stays clear and depth builds with distance (the launch
+// film's fog); a plain exponential veiled a hall from its first metres.
+const float AURELIA_HAZE_CURVE         = 1.4;
 const float AURELIA_HAZE_GROUND        = 63.0;
 const float AURELIA_HAZE_SCALE_HEIGHT  = 90.0;
 

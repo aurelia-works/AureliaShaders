@@ -21,7 +21,7 @@ uniform sampler2D noisetex;     // Iris built-in, noiseTextureResolution = 256
 #endif
 
 const float AURELIA_CLOUD_ALTITUDE = 320.0;  // world Y of the layer
-const float AURELIA_CLOUD_SCALE    = 0.0028; // noise frequency per block
+const float AURELIA_CLOUD_SCALE    = 0.0040; // noise frequency per block
 const vec2  AURELIA_CLOUD_WIND     = vec2(2.4, 0.9); // blocks per second
 const float AURELIA_NOISE_RES      = 256.0;
 
@@ -39,9 +39,10 @@ float aureliaCloudNoise(vec2 p) {
 // Four octaves, each rotated so the lattice never lines up into a grid, split
 // into the two coarse octaves and the two fine ones so clear sky can stop
 // after the coarse pair (see aureliaApplyCloudLayer). Coarse + fine is the full
-// sum, ~[0, 0.94]; the fine pair adds at most 0.1875.
+// sum, ~[0, 0.99]; the fine pair adds at most 0.24. It is stronger and finer
+// than an even octave series: with it fainter, edges ran smooth like paint.
 const mat2 AURELIA_CLOUD_ROT = mat2(0.80, 0.60, -0.60, 0.80);
-const float AURELIA_CLOUD_FINE_MAX = 0.1875;
+const float AURELIA_CLOUD_FINE_MAX = 0.24;
 
 float aureliaCloudFbmCoarse(vec2 p) {
     float sum = 0.5 * aureliaCloudNoise(p);
@@ -49,12 +50,20 @@ float aureliaCloudFbmCoarse(vec2 p) {
     return sum + 0.25 * aureliaCloudNoise(p);
 }
 
-float aureliaCloudFbmFine(vec2 p) {
+// Far off, detail is smaller than a pixel and broke cloud edges into specks, so
+// each octave eases to its average there, the finer one first. `slant` is the
+// distance to the deck over its height, scaled to a 540-line picture: twice the
+// lines resolve the same detail twice as far away.
+float aureliaCloudFbmFine(vec2 p, float slant) {
     p = AURELIA_CLOUD_ROT * p * 2.03 + 17.1;
-    p = AURELIA_CLOUD_ROT * p * 2.03 + 17.1;
-    float sum = 0.125 * aureliaCloudNoise(p);
-    p = AURELIA_CLOUD_ROT * p * 2.03 + 17.1;
-    return sum + 0.0625 * aureliaCloudNoise(p);
+    p = AURELIA_CLOUD_ROT * (AURELIA_CLOUD_ROT * p) * 4.0 + 17.1;
+    float sum = 0.5 * AURELIA_CLOUD_FINE_MAX;
+    float mid = 1.0 - smoothstep(1.5, 3.0, slant);
+    float fine = 1.0 - smoothstep(0.9, 1.4, slant);
+    if (mid > 0.0) sum += .200 * mid * (aureliaCloudNoise(p) - 0.5);
+    p = AURELIA_CLOUD_ROT * p * 2.0 + 17.1;
+    if (fine > 0.0) sum += .040 * fine * (aureliaCloudNoise(p) - 0.5);
+    return sum;
 }
 
 // Composite the layer over `sky` for a world-space view direction.
@@ -73,13 +82,13 @@ vec3 aureliaApplyCloudLayer(vec3 sky, vec3 direction, vec3 sunDirection, vec3 mo
 
     vec2 p = world * AURELIA_CLOUD_SCALE;
     // Rain thickens the deck toward overcast.
-    float coverage = mix(0.50, 0.30, rain);
+    float coverage = mix(0.52, 0.29, rain);
     // Clear sky: if the fine octaves cannot lift the coarse pair to coverage,
     // there is no cloud here, and two of the four fetches are skipped.
     float nCoarse = aureliaCloudFbmCoarse(p);
     if (nCoarse + AURELIA_CLOUD_FINE_MAX <= coverage) return sky;
-    float n = nCoarse + aureliaCloudFbmFine(p);
-    float density = smoothstep(coverage, coverage + 0.28, n);
+    float n = nCoarse + aureliaCloudFbmFine(p, 540.0 / (direction.y * viewHeight));
+    float density = smoothstep(coverage, coverage + mix(0.36, 0.15, rain), n);
     if (density <= 0.0) return sky;
 
     // Lighting: a second, offset tap toward the sun approximates self-shadow
@@ -151,6 +160,6 @@ vec3 aureliaApplyCirrusLayer(vec3 sky, vec3 direction, vec3 sunDirection, float 
     float phase = (1.0 - g * g) / (4.0 * AURELIA_PI * pow(1.0 + g * g - 2.0 * g * nu, 1.5));
     vec3 cirrus = direct * (0.30 / AURELIA_PI + phase * 0.5)
                 + aureliaLutTexel(AURELIA_LUT_SKY_UP).rgb * (0.5 / AURELIA_PI);
-    float alpha = density * smoothstep(0.03, 0.25, direction.y) * 0.35;
+    float alpha = density * smoothstep(0.03, 0.25, direction.y) * 0.12;
     return mix(sky, cirrus, alpha);
 }

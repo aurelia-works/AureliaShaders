@@ -6,7 +6,7 @@
 #ifndef AURELIA_EXPOSURE_GLSL
 #define AURELIA_EXPOSURE_GLSL
 
-const float AURELIA_EV_MIN = -6.4;  // moonlit field: night stays night, not grey day
+const float AURELIA_EV_MIN = -4.8;  // moonlit field: night stays night, not grey day
 // Nether and End: no night to keep dark, and at -6.4 the 17.6x gain blew
 // lava, glowstone and fire out to cream (seen in game; vanilla lava is
 // orange). Their ambient and fog in lib/look.glsl are scaled by the same
@@ -38,7 +38,11 @@ float aureliaExposure() {
                        vec3(0.2126, 0.7152, 0.0722)) * (0.25 / AURELIA_PI);
     float ev = clamp(log2(max(ground, 1e-6)), aureliaEvMin(), AURELIA_EV_MAX);
 #endif
-    return AURELIA_EXPOSURE_KEY * exp2(-ev);
+    // A lamp-lit night is still night: metered to mid grey, platforms came out
+    // as cream as noon. Unlit scenes sit at the floor already and keep theirs.
+    // The Nether and the End have no night: the hour must not reach them.
+    float lampNight = (hasCeiling || !hasSkylight) ? 0.0 : (1.0 - aureliaSunVisibility()) * smoothstep(0.0, 2.0, ev - aureliaEvMin());
+    return AURELIA_EXPOSURE_KEY * exp2(-ev) * (1.0 - 0.28 * aureliaGoldenHour()) * (1.0 - 0.38 * lampNight);
 }
 #endif
 

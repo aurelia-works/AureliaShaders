@@ -400,11 +400,11 @@ vec4 aureliaFogTerms(vec3 playerPosition, float density, float rain) {
     // tower top looks out over haze and down into it.
     float h0 = cameraPosition.y - AURELIA_HAZE_GROUND;
     float k = playerPosition.y / AURELIA_HAZE_SCALE_HEIGHT;
-    float base = exp(-max(h0, -40.0) / AURELIA_HAZE_SCALE_HEIGHT);
+    float base = exp(-max(h0, 0.0) / AURELIA_HAZE_SCALE_HEIGHT);
     float profile = abs(k) > 1e-3 ? base * (1.0 - exp(-k)) / k : base;
     sigma *= clamp(profile, 0.08, 1.6);
 #endif
-    float transmittance = exp(-sigma * distanceToCamera);
+    float transmittance = exp(-pow(sigma * distanceToCamera, AURELIA_HAZE_CURVE));
     // In-scatter: the haze glows with what the sky shows just above the
     // horizon, sun aureole and city glow included, at the fragment's own
     // angle from the sun. Taking the horizon at the fragment's azimuth
@@ -414,12 +414,27 @@ vec4 aureliaFogTerms(vec3 playerPosition, float density, float rain) {
     vec3 sunDirection = aureliaSunDirection();
     vec3 haze = aureliaSkyRadianceAtAngle(dot(direction, sunDirection),
                                           0.04 + 0.5 * max(direction.y, 0.0), sunDirection);
+    // Evening haze takes the sun's colour all around, not only beneath it.
+    haze *= mix(vec3(1.0), vec3(1.06, 0.99, 0.92), aureliaGoldenHour());
     // The world's edge resolves into the sky behind it, as vanilla's fog
     // does. Off when `far` is unknown (offline tools).
     float border = far > 0.0 ? smoothstep(0.78 * far, far, distanceToCamera) : 0.0;
     vec3 behind = aureliaSkyRadiance(direction, sunDirection);
     vec3 inscatter = mix(haze * (1.0 - transmittance), behind, border);
     return vec4(inscatter, transmittance * (1.0 - border));
+}
+
+// The haze in front of a surface is lit by the sky, so it goes dark where
+// neither the camera nor the surface can see any: a tunnel or a deep station
+// used to fill with daylight-coloured fog. Each end of the ray speaks for its
+// own part of it: under a glass roof the camera sees sky while the walls do
+// not, and full haze in front of them read as brown smoke. eyeBrightnessSmooth
+// is Iris's eased light level at the camera (0..240), so nothing ever pops.
+uniform ivec2 eyeBrightnessSmooth;
+
+vec4 aureliaRoomFog(vec4 fogTerms, float skyLevel) {
+    vec2 sky = smoothstep(0.0, 0.55, vec2(float(eyeBrightnessSmooth.y) / 240.0, skyLevel));
+    return vec4(fogTerms.rgb * mix(0.12, 1.0, dot(sky, vec2(0.35, 0.65))), fogTerms.a);
 }
 
 vec3 aureliaApplyFogTerms(vec3 color, vec4 fogTerms) {
@@ -481,7 +496,7 @@ vec3 aureliaSkyView(vec3 direction, float rain) {
         float starBright = aureliaStarHash(starCell + vec3(17.0));
         vec3 starColor = mix(vec3(1.00, 0.86, 0.70), vec3(0.78, 0.86, 1.00), starBright);
         float extinction = smoothstep(-0.02, 0.25, direction.y);
-        sky += starColor * (starMask * (0.007 + 0.05 * starBright * starBright) * darkness * clear * extinction);
+        sky += starColor * (starMask * (0.075 + 0.30 * starBright * starBright) * darkness * clear * extinction);
     }
     return sky;
 }

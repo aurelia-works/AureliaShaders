@@ -1,49 +1,69 @@
 #version 330 compatibility
 
-// Eye adaptation, metering half (lib/exposure.glsl). Runs on the 1x1
-// colortex4: 96 taps of the finished HDR scene on a centre-weighted grid give
-// a log-average luminance, which is clamped to the adaptation range and eased
-// toward from last frame's value. The eye brightens to a lit room in about a
-// second and darkens out of one a little slower.
+// Half-resolution air pass: sunlight and moonlight caught in the air of
+// shadowed places (AURELIA_SHAFTS) and soft contact shade where surfaces meet
+// (AURELIA_CONTACT_SHADE). Both are smooth, so a quarter of the pixels is
+// enough; final.fsh brings them back to full size along depth edges
+// (lib/air.glsl). Iris skips the pass when both options are off.
+//
+//   colortex7.r  share of the view ray that stands in light
+//   colortex7.a  share of that light the air turns toward the eye
+//   colortex7.g  contact shade, 1 = open
+//   colortex7.b  view distance the texel stands for, for the upsample
 
 #include "/lib/options.glsl"
-#include "/lib/exposure.glsl"
+#define AURELIA_FRAME_FRAGMENT
+#include "/lib/color.glsl"
+#include "/lib/look.glsl"
+#include "/lib/materials.glsl"
+#include "/lib/ssr.glsl"
+#define AURELIA_AIR_TRACE
+#include "/lib/air.glsl"
 
-uniform sampler2D colortex0;
-uniform sampler2D colortex4;
-uniform float frameTime;
+uniform sampler2D colortex1;
+uniform sampler2D depthtex0;
+#ifdef AURELIA_CONTACT_SHADE
+uniform sampler2D depthtex1; // the same without glass and water
+#endif
+uniform mat4 gbufferModelView;
 
 /*
-const int colortex4Format = RGBA16F;
-const bool colortex4Clear = false;
+const int colortex7Format = RGBA16F;
+const bool colortex7Clear = false;
 */
 
-/* RENDERTARGETS: 4 */
-layout(location = 0) out vec4 aureliaMetered;
+/* RENDERTARGETS: 7 */
+layout(location = 0) out vec4 aureliaAir;
 
 void main() {
-    float sum = 0.0;
-    float weights = 0.0;
-    for (int y = 0; y < 8; ++y) {
-        for (int x = 0; x < 12; ++x) {
-            vec2 uv = (vec2(x, y) + 0.5) / vec2(12.0, 8.0);
-            vec3 c = textureLod(colortex0, uv, 0.0).rgb;
-            float luminance = dot(c, vec3(0.2126, 0.7152, 0.0722));
-            // Centre-weighted, and biased to the lower frame the way a
-            // photographer meters a street: the sky is allowed to run bright.
-            vec2 offset = (uv - 0.5) * vec2(1.0, 0.8);
-            float weight = (1.0 - 1.4 * dot(offset, offset)) * mix(1.3, 0.45, uv.y);
-            sum += weight * log2(max(luminance, 1e-6));
-            weights += weight;
-        }
+    // The top-left pixel of this texel's 2x2 block, read exactly: an averaged
+    // depth would belong to neither side of an edge.
+    ivec2 pixel = ivec2(gl_FragCoord.xy) * 2;
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(viewWidth, viewHeight);
+    float depth = texelFetch(depthtex0, pixel, 0).r;
+    vec3 viewPosition = aureliaViewPosition(uv, depth);
+    // A 4x4 ordered dither, the same every frame so nothing crawls;
+    // composite2.fsh averages exactly one period of it.
+    ivec2 cell = ivec2(gl_FragCoord.xy) & 3;
+    const float order[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    float dither = (order[cell.y * 4 + cell.x] + 0.5) / 16.0;
+
+    vec2 shaft = vec2(0.0);
+#ifdef AURELIA_SHAFTS
+    shaft = aureliaTraceShaft(mat3(gbufferModelViewInverse) * viewPosition, dither);
+#endif
+    float shade = 1.0;
+#ifdef AURELIA_CONTACT_SHADE
+    vec4 surface = texelFetch(colortex1, pixel, 0);
+    vec2 packedNormal = surface.rg;
+    // Open sky (alpha 1), the hand and surfaces without a normal stay unshaded.
+    // So does anything behind glass or water: the normal stored there belongs
+    // to the wall behind, not to the pane whose depth this is.
+    if (depth < 1.0 && depth > 0.56 && packedNormal.x + packedNormal.y > 0.0 && surface.a < 0.999
+        && texelFetch(depthtex1, pixel, 0).r <= depth) {
+        vec3 viewNormal = mat3(gbufferModelView) * aureliaOctDecode(packedNormal);
+        shade = aureliaContactShade(depthtex1, uv, viewPosition, viewNormal, dither);
     }
-    float target = clamp(sum / weights, aureliaEvMin(), AURELIA_EV_MAX);
-    vec4 history = texelFetch(colortex4, ivec2(0), 0);
-    float adapted = target;
-    if (history.a > 0.5 && history.r == history.r) {
-        // Faster toward bright (pupil closing), slower toward dark.
-        float rate = target > history.r ? 2.0 : 1.1;
-        adapted = mix(history.r, target, 1.0 - exp(-max(frameTime, 0.0) * rate));
-    }
-    aureliaMetered = vec4(adapted, target, 0.0, 1.0);
+#endif
+    aureliaAir = vec4(shaft.x, shade, length(viewPosition), shaft.y);
 }

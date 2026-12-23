@@ -28,12 +28,14 @@ from preview_render import Camera, PreviewRenderer, Sky  # noqa: E402
 from preview_scene import load_scene  # noqa: E402
 from preview_city import CITY_CAMERAS, load_city  # noqa: E402
 
-PROFILES = ("POTATO", "LOW", "BALANCED", "CINEMATIC", "ADAPTIVE")
+PROFILES = ("LITE", "BALANCED", "HIGH", "CINEMATIC", "ADAPTIVE")
+# Names from before 2.0 that scripts and regression tests still ask for.
+PROFILE_ALIASES = {"POTATO": "LITE", "LOW": "LITE"}
 
 
 def preset_enabled(shaders_root: Path, profile: str) -> set[str]:
     """The booleans a preset turns on, including ones that ship off."""
-    return parse_profile(shaders_root, profile)[1]
+    return parse_profile(shaders_root, PROFILE_ALIASES.get(profile, profile))[1]
 
 
 def presets(shaders_root: Path, profile: str) -> tuple[dict[str, str], set[str]]:
@@ -44,7 +46,7 @@ def presets(shaders_root: Path, profile: str) -> tuple[dict[str, str], set[str]]
     """
     from validate_shaderpack import read_options
 
-    overrides, enabled = parse_profile(shaders_root, profile)
+    overrides, enabled = parse_profile(shaders_root, PROFILE_ALIASES.get(profile, profile))
     return overrides, set(read_options(shaders_root).booleans) - enabled
 
 

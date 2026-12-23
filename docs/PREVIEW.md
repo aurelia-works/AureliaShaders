@@ -60,10 +60,11 @@ pre-translucent snapshot is bound as `depthtex1`, matching Iris 1.7.6
 `python3 tools/preview_targets.py` runs a
 self-check and dumps the current target set.
 
-At present the pack declares a single `RGBA16F` `colortex0` and one composite
-pass (`final`), so this path reduces exactly to the previous single-target
-behaviour; a phase that adds a second target or a composite pass is exercised by
-the same code.
+Version 2.0 runs `deferred`, `composite` (light shafts and contact shade),
+`composite1` (exposure metering), `composite2` (their filter, and bloom) and
+`final`, over `colortex0`, `1` and `4` to `8`. Profiles are named LITE, BALANCED,
+HIGH, CINEMATIC and ADAPTIVE. For the same scenes in the real game, with timing,
+see `tools/ingame/session.py`.
 
 ## What this proves
 

@@ -23,5 +23,5 @@ void main() {
     worldNormal = mat3(gbufferModelViewInverse) * (gl_NormalMatrix * gl_Normal);
     vec3 viewPosition = (gl_ModelViewMatrix * gl_Vertex).xyz;
     playerPosition = (gbufferModelViewInverse * vec4(viewPosition, 1.0)).xyz;
-    fogTerms = aureliaFogTerms(playerPosition, AURELIA_FOG_DENSITY, rainStrength);
+    fogTerms = aureliaRoomFog(aureliaFogTerms(playerPosition, AURELIA_FOG_DENSITY, rainStrength), lmcoord.y);
 }

@@ -43,6 +43,7 @@ const float AURELIA_ROOM_BOUNCE       = 0.95;
 // leaves a shaded wall about three stops under a sunlit one; neighbouring
 // lit surfaces lift that to the two-and-a-bit stops a city street shows.
 const float AURELIA_SKY_FILL          = 1.35;
+const float AURELIA_NIGHT_FILL        = 1.8;  // ... and how much more of it the land gets by night
 const float AURELIA_SKY_FILL_COLOUR   = 0.55; // how much of the sky's blue its fill light keeps in the open
 const float AURELIA_SKY_FILL_INDOORS  = 0.22; // ... and under a roof, where the eye has only that light to call white
 
@@ -70,7 +71,9 @@ vec3 aureliaBlockLight(float level) {
 // doorway, under a deep canopy) and gone in the open, where the sky integral
 // covers it, and in sealed rooms. Floors face it least, ceilings most.
 vec3 aureliaRoomBounce(vec3 n, float skyLevel, float skyVisibility) {
-    float enclosed = max(skyLevel - skyVisibility, 0.0);
+    // Bounced light reaches deeper than the sky level, which drops by a step a
+    // block: the upper walls of a day-lit train shed were black.
+    float enclosed = max(pow(skyLevel, 0.65) - skyVisibility, 0.0);
     return aureliaLutTexel(AURELIA_LUT_SKY_DOWN).rgb * vec3(1.10, 1.00, 0.86)
          * (AURELIA_ROOM_BOUNCE * AURELIA_BOUNCE_LIGHT * enclosed * (1.0 - 0.6 * n.y));
 }
@@ -281,6 +284,9 @@ vec3 aureliaShade(vec3 albedo, vec3 n, vec3 face, vec2 lightLevel, vec3 playerPo
     skyIrradiance = mix(vec3(aureliaLuma(skyIrradiance)), skyIrradiance,
                         mix(AURELIA_SKY_FILL_INDOORS, AURELIA_SKY_FILL_COLOUR, smoothstep(0.80, 1.0, skyLevel)))
                   * mix(vec3(1.0), vec3(1.22, 0.98, 0.72), aureliaGoldenHour());
+    // At night the eye reads shaded land by this light alone, where the moon does
+    // not reach; the sky itself stays as dark as it is.
+    skyIrradiance *= mix(AURELIA_NIGHT_FILL, 1.0, aureliaSunVisibility());
     vec3 room = aureliaBlockLight(lightLevel.x);
     room += aureliaNoSky() ? aureliaNoSkyAmbient() * 1.5 : aureliaRoomBounce(n, skyLevel, skyVisibility);
     vec3 indirect = skyIrradiance * (AURELIA_SKY_FILL + 0.4 * m.translucency)

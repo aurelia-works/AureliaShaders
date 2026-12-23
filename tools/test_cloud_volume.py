@@ -3,8 +3,9 @@
 
 Pins three faults seen while building them:
 
-* the 2x2 ray offsets left hatching and sawtooth edges until the read-back
-  filter gave all four equal say wherever it starts;
+* ray offsets leave hatching and sawtooth edges unless the read-back filter
+  gives them all equal say wherever it starts, and four offsets were too few:
+  distant clouds split into horizontal slices, sixteen join them up;
 * a march that stops at 2% let the moon and the stars shine through solid
   cloud, and so did fading distant cloud into transparency;
 * relief lighting must not move the shadow receiver: the shadow map is offset
@@ -31,17 +32,43 @@ def main() -> int:
         if not ok:
             failures.append(message)
 
-    deferred = source("deferred.fsh")
-    check("(2 - abs(x)) * (2 - abs(y))" in deferred, "deferred.fsh changed its cloud filter; update this test")
-    weights = np.array([[(2 - abs(x)) * (2 - abs(y)) / 16 for x in (-1, 0, 1)] for y in (-1, 0, 1)])
+    # The numbers below repeat the shaders' own lines, so pin those lines first.
     dither = source("prepare2.fsh")
-    check("cell.x * 2 + (cell.x ^ cell.y)" in dither, "prepare2.fsh changed its ray offsets; update this test")
-    offset = np.array([[(x * 2 + (x ^ y) + 0.5) / 4 for x in (0, 1)] for y in (0, 1)])
-    check(sorted(offset.ravel()) == [0.125, 0.375, 0.625, 0.875], "the four rays must start at four even depths")
-    for sy in (0, 1):
-        for sx in (0, 1):
-            mean = sum(weights[y, x] * offset[(sy + y) % 2, (sx + x) % 2] for y in range(3) for x in range(3))
-            check(abs(mean - 0.5) < 1e-9, f"the filter favours some ray offsets at ({sx}, {sy}): {mean:.3f}")
+    for line in ("ivec2 cell = ivec2(gl_FragCoord.xy) & 3;", "ivec2 fine = cell & 1;", "ivec2 wide = cell >> 1;",
+                 "4 * (fine.x * 2 + (fine.x ^ fine.y)) + wide.x * 2 + (wide.x ^ wide.y)",
+                 "(float(order) + 0.5) / 16.0"):
+        check(line in dither, f"prepare2.fsh changed its ray offsets; update this test: {line}")
+    offset = np.array([[(4 * ((x & 1) * 2 + ((x ^ y) & 1)) + (x >> 1) * 2 + ((x >> 1) ^ (y >> 1)) + 0.5) / 16
+                        for x in range(4)] for y in range(4)])
+    check(np.allclose(np.sort(offset.ravel()), (np.arange(16) + 0.5) / 16), "the 16 rays must start at 16 even depths")
+
+    deferred = source("deferred.fsh")
+    for line in ("vec2 f = fract(texcoord * size);", "vec2 whole = floor(texcoord * size) - 2.0;",
+                 "vec2[3](1.0 / (2.0 - f), vec2(2.0), 3.0 + f / (1.0 + f))", "vec2[3](2.0 - f, vec2(1.0), 1.0 + f)",
+                 "(whole + 0.5 + vec2(offset[x].x, offset[y].y)) / size", "share[x].x * share[y].y / 16.0"):
+        check(line in deferred, f"deferred.fsh changed its cloud filter; update this test: {line}")
+
+    def reach(at):
+        """Weight of each texel, one way, for a pixel at texel position `at`."""
+        f, whole = at % 1.0, int(np.floor(at)) - 2
+        weights = {}
+        for tap, share in ((1 / (2 - f), 2 - f), (2.0, 1.0), (3 + f / (1 + f), 1 + f)):
+            low = int(np.floor(tap))
+            for texel, part in ((low, 1 - (tap - low)), (low + 1, tap - low)):
+                weights[whole + texel] = weights.get(whole + texel, 0.0) + share * part / 4
+        return weights
+
+    # Wherever the pixel lies, all 16 offsets get equal say and the filter stays centred on it.
+    for ay in np.arange(8.0, 12.0, 0.25):
+        for ax in np.arange(8.0, 12.0, 0.25):
+            wx, wy = reach(ax), reach(ay)
+            say = np.zeros((4, 4))
+            for y, v in wy.items():
+                for x, u in wx.items():
+                    say[y % 4, x % 4] += u * v
+            check(np.allclose(say, 1 / 16), f"the filter favours some ray offsets at ({ax}, {ay})")
+        centre = sum((x + 0.5) * w for x, w in reach(ay).items())
+        check(abs(centre - ay) < 1e-9, f"the filter shifts the clouds at {ay}: {centre:.3f}")
 
     march = source("lib/clouds3d.glsl")
     stop = re.search(r"if \(through < ([\d.]+)\) break;", march)

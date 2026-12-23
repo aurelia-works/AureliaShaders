@@ -32,11 +32,17 @@ float aureliaCloudNoise3(vec3 p) {
                aureliaCloudNoise(p.xz + (layer + 1.0) * vec2(37.0, 17.0)), f);
 }
 
-// The uncarved cloud, positive inside: how far this point is under the top of
-// its column. `h` is 0 at the base and 1 at the top of the slab.
-float aureliaCumulusShape(vec2 p, float h, float coverage) {
+// The uncarved cloud, positive inside. `h` is 0 at the base and 1 at the top of
+// the slab; `under` is how far the point lies under the top of its column.
+float aureliaCumulusShape(vec2 p, float h, float coverage, out float under) {
     float column = clamp((aureliaCloudFbmCoarse(p * AURELIA_CLOUD_SCALE) - coverage) * 5.0, 0.0, 1.0);
-    return min(sqrt(column) - h, h * 7.0);
+    under = sqrt(column) - h;
+    return min(under, h * 7.0);
+}
+
+float aureliaCumulusShape(vec2 p, float h, float coverage) {
+    float under;
+    return aureliaCumulusShape(p, h, coverage, under);
 }
 
 // Light scattered toward the eye, haze in front included (rgb), and what the
@@ -80,7 +86,8 @@ vec4 aureliaMarchCumulus(vec3 direction, vec3 sunDirection, vec3 moonDirection, 
         vec3 p = direction * t;
         float h = (p.y - height) / AURELIA_CUMULUS_THICKNESS;
         p.xz += drift;
-        float shape = aureliaCumulusShape(p.xz, h, coverage);
+        float under;
+        float shape = aureliaCumulusShape(p.xz, h, coverage, under);
         if (shape <= 0.0) continue;
 
         // Billows: the folded noise leaves round lumps with sharp creases.
@@ -94,10 +101,12 @@ vec4 aureliaMarchCumulus(vec3 direction, vec3 sunDirection, vec3 moonDirection, 
         float near = aureliaCumulusShape(p.xz + toLight.xz * 24.0, h + toLight.y * 24.0, coverage);
         float far_ = aureliaCumulusShape(p.xz + toLight.xz * 75.0, h + toLight.y * 75.0, coverage);
         float tau = AURELIA_CUMULUS_EXTINCTION * (14.0 * density + 34.0 * clamp(near * 2.5, 0.0, 1.0)
-                                                 + 62.0 * clamp(far_ * 2.5, 0.0, 1.0));
+                                                 + 62.0 * clamp(far_ * 2.5, 0.0, 1.0)
+                                                 // Everything overhead: tall clouds have grey bellies.
+                                                 + 130.0 * under * light.y);
         float sunlit = dot(phase, exp(-tau * vec3(1.0, 0.32, 0.09)));
         vec3 radiance = direct * sunlit
-                      + above * ((0.70 / AURELIA_PI) * mix(1.0, 0.30, clamp(shape * 1.6, 0.0, 1.0)))
+                      + above * ((0.70 / AURELIA_PI) * mix(1.0, 0.22, clamp(under * 1.4, 0.0, 1.0)))
                       + below * ((0.55 / AURELIA_PI) * (1.0 - h));
 
         float passed = exp(-AURELIA_CUMULUS_EXTINCTION * density * stride);

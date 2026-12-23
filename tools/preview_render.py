@@ -220,9 +220,11 @@ class Sky:
 
     @property
     def daylight(self) -> float:
-        """Lightmap scale, so a night shot is dark for the right reason."""
-        dayness, _ = self._blend()
-        return 0.09 + 0.91 * dayness
+        """Lightmap scale: always 1. The sky light level a block hands to the
+        shader is 15 under open sky at midnight too; only vanilla's lightmap
+        texture darkens, and the pack does not read it. Scaling the level here
+        drew moonlit land far darker than the game does."""
+        return 1.0
 
 
 # --------------------------------------------------------------------------- #

@@ -66,15 +66,20 @@ void main() {
         color = aureliaApplyCirrusLayer(color, direction, aureliaSunDirection(), rainStrength);
 #endif
 #ifdef AURELIA_CLOUD_VOLUME
-        // Weights 1 2 1 each way: neighbours in the 2x2 dither block get equal
-        // say, so its four ray offsets cancel, and slanted edges come out
-        // smooth instead of toothed.
-        vec2 texel = 1.0 / vec2(textureSize(colortex9, 0));
+        // A box four texels wide that slides with the pixel. All sixteen ray
+        // offsets of the 4x4 dither block get equal say, so they cancel. Each
+        // way it weighs five texels (1-f) 1 1 1 f, which three bilinear reads
+        // gather: two texels, one texel, two texels.
+        vec2 size = vec2(textureSize(colortex9, 0));
+        vec2 f = fract(texcoord * size);
+        vec2 whole = floor(texcoord * size) - 2.0;
+        vec2 offset[3] = vec2[3](1.0 / (2.0 - f), vec2(2.0), 3.0 + f / (1.0 + f));
+        vec2 share[3] = vec2[3](2.0 - f, vec2(1.0), 1.0 + f);
         vec4 cumulus = vec4(0.0);
-        for (int y = -1; y <= 1; ++y)
-            for (int x = -1; x <= 1; ++x)
-                cumulus += textureLod(colortex9, texcoord + vec2(x, y) * texel, 0.0)
-                         * (float((2 - abs(x)) * (2 - abs(y))) / 16.0);
+        for (int y = 0; y < 3; ++y)
+            for (int x = 0; x < 3; ++x)
+                cumulus += textureLod(colortex9, (whole + 0.5 + vec2(offset[x].x, offset[y].y)) / size, 0.0)
+                         * (share[x].x * share[y].y / 16.0);
         color = color * cumulus.a + cumulus.rgb;
 #else
         color = aureliaApplyCloudLayer(color, direction, aureliaSunDirection(), aureliaMoonDirection(), rainStrength);

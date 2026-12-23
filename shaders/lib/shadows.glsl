@@ -56,6 +56,7 @@ float aureliaShadowTwoTap(vec3 screenPosition, vec2 texel) {
 
 // Nine filtered taps on a fixed 3x3 grid 1.6 texels apart, tent weighted: a
 // soft edge about six texels wide with no noise to average away.
+// `texel` is stretched by the penumbra below.
 float aureliaShadowNineTap(vec3 screenPosition, vec2 texel) {
     float sum = 0.0;
     for (int y = -1; y <= 1; ++y) {
@@ -66,6 +67,30 @@ float aureliaShadowNineTap(vec3 screenPosition, vec2 texel) {
     }
     return sum / 16.0;
 }
+
+#if AURELIA_SHADOW_FILTER_MAX == 4
+#ifndef AURELIA_SHADOWTEX1_DECLARED
+#define AURELIA_SHADOWTEX1_DECLARED
+uniform sampler2D shadowtex1; // the same casters as plain depth, for the blocker search
+#endif
+// A shadow is crisp where it meets its caster and soft far from it, because
+// the sun is a disc. Five raw depths find the casters; their mean distance
+// sets how far the nine taps spread, from half to 2.2 times their usual reach.
+// The sun is taken three times its real width, or no block-sized scene shows it.
+const float AURELIA_SUN_SPREAD = 0.028; // penumbra width per block of distance
+float aureliaPenumbra(vec3 screenPosition, vec2 texel, float texelWorld) {
+    const vec2 at[5] = vec2[5](vec2(0.0), vec2(2.6, 1.1), vec2(-1.1, 2.6), vec2(-2.6, -1.1), vec2(1.1, -2.6));
+    float sum = 0.0;
+    float count = 0.0;
+    for (int i = 0; i < 5; ++i) {
+        float depth = textureLod(shadowtex1, screenPosition.xy + at[i] * texel, 0.0).r;
+        if (depth < screenPosition.z) { sum += screenPosition.z - depth; count += 1.0; }
+    }
+    if (count == 0.0) return 1.0;
+    float blocks = sum / count * 2.0 / abs(shadowProjection[2][2]);
+    return clamp(blocks * AURELIA_SUN_SPREAD / (texelWorld * 2.1), 0.5, 2.2);
+}
+#endif
 
 // Tier budget (fetches): FILTER_MAX 1 -> 1, 2 -> 2, 3 -> 4, 4 -> 9.
 float aureliaShadowFiltered(vec3 screenPosition, vec2 texel) {
@@ -135,7 +160,14 @@ float aureliaShadowReceive(vec3 playerPosition, vec3 worldNormal, vec3 lightDire
     float border = min(min(shadowScreen.x, shadowScreen.y), min(1.0 - shadowScreen.x, 1.0 - shadowScreen.y));
     if (border <= 3.0 * texel.x) return 1.0;
 
+#if AURELIA_SHADOW_FILTER_MAX == 4
+    float spread = aureliaPenumbra(shadowScreen, texel, texelWorld);
+    // Wider taps reach further along a slope: lift them clear of it.
+    shadowScreen.z += 0.5 * shadowProjection[2][2] * texelWorld * max(spread - 1.0, 0.0) * 2.1 * min(sinTheta / max(ndl, 0.2), 3.0);
+    float filtered = aureliaShadowFiltered(shadowScreen, texel * spread);
+#else
     float filtered = aureliaShadowFiltered(shadowScreen, texel);
+#endif
 
     // Fade only the map boundary, and lighten contrast in rain where direct
     // sunlight is already reduced by the forward-light weather term.

@@ -206,9 +206,10 @@ that draws distant lights or buildings needs these to match at the seam.
 | Lamp colour | `(1.00, 0.655, 0.345)` linear | `lib/lighting.glsl` |
 | Lamp irradiance at light level `l` (0..1) | `3.0 * (0.85 l^3 + 0.05 l + 0.55 / (15 (1 - l) + 1)^2)`; times `0.45` by day | `aureliaBlockLight` |
 | Emission of lamp fittings, screens, backlit signs | `3.4`, `1.3`, `0.45` times linear albedo | `lib/materials.glsl` |
-| Moon irradiance | `0.10` (sun `18.0`) | `lib/atmosphere.glsl` |
-| Night dome, zenith and horizon | `(0.0030, 0.0060, 0.0155)`, `(0.0065, 0.0125, 0.0290)`, mixed by `pow(dir.y, 0.55)` | `prepare.fsh` |
-| Darkest exposure the eye adapts to | EV `-4.8` | `lib/exposure.glsl` |
+| Moon irradiance | `0.24` (sun `18.0`) | `lib/atmosphere.glsl` |
+| Night dome, zenith and horizon | `(0.0030, 0.0060, 0.0155)`, `(0.0065, 0.0125, 0.0290)`, mixed by `pow(dir.y, 0.55)`, times `0.6` | `prepare.fsh` |
+| Share of moonlight that lights the air | `0.22` (`AURELIA_MOON_SKY`) | `lib/atmosphere.glsl` |
+| Darkest exposure the eye adapts to | EV `-5.5` | `lib/exposure.glsl` |
 | Lamp-lit night, once the scene is metered 2 EV above that floor | exposure times `0.62` | `aureliaExposure` |
 | Haze in front of a surface with no sky | down to `0.12`, weighing camera `0.35` and surface `0.65` | `aureliaRoomFog` |
 
@@ -216,6 +217,14 @@ that draws distant lights or buildings needs these to match at the seam.
 is stored (`aureliaGradeClearSky`, `prepare.fsh`): a bluer horizon at noon, amber
 toward a low sun and rose opposite it. The haze reads the graded dome, so an LOD
 renderer has to apply the same function. Light on surfaces is not graded.
+
+**Water.** Absorption per block `(0.30, 0.105, 0.095)`, scattering `0.026`
+(`lib/water.glsl`). An LOD that draws its own water needs both, or a ring shows
+where its water begins.
+
+**Clouds** (`AURELIA_CLOUD_VOLUME`, all profiles but Lite) are a slab from world
+Y 320 to 490, marched by `prepare2.fsh` before the world is drawn and laid over
+open sky only. An LOD needs nothing from them.
 
 **Light shafts** (`AURELIA_SHAFTS`, High, Cinematic and Adaptive) are added after
 all geometry, from the shadow map. They need nothing from the LOD, whose terrain

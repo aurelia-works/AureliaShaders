@@ -27,6 +27,12 @@ no compute. The last version tuned for Apple Silicon is kept as `legacy/mac-1.x`
   block group a smoothness, F0, metalness, emission, foliage translucency and
   porosity (`lib/materials.glsl`). Rain darkens porous surfaces, glazes hard
   ones and leaves puddles on hard ground; soil and turf soak it up.
+- **Volumetric clouds.** `prepare2` marches flat-based cumulus at half size
+  before the world is drawn, lit through their own depth; `deferred` lays them
+  over the open sky (`lib/clouds3d.glsl`). No noise, no history.
+- **Surface relief.** Bumps, grooves and their shade are read from the block
+  texture itself within 40 blocks (`lib/relief.glsl`), so it works with any
+  resource pack.
 - **Water as a medium.** Per-channel Beer-Lambert absorption over the real
   column depth, in-scatter lit by the LUT, Snell refraction of the opaque
   copy, Fresnel, SSR and a GGX glint; Snell's window from below
@@ -46,7 +52,8 @@ no compute. The last version tuned for Apple Silicon is kept as `legacy/mac-1.x`
 - **Optional shadow map.** One Iris shadow map, directional sun only. Receivers
   sample `shadowtex0` with hardware depth comparison, so one fetch is already a
   bilinear four-sample PCF. Tiers cost 1, 2, 4 or 9 fetches (`Maximum shadow
-  filter` 1 to 4; tier 3 may adapt down to two or one fetch with Adaptive
+  filter` 1 to 4; tier 4 also searches for the caster, so shadows are crisp at
+  its foot and soft far away; tier 3 may adapt down to two or one fetch with Adaptive
   shadow filtering). Turning shadows off also empties the caster pass.
 - **Frame-constant hoisting.** Sun and moon directions and their light are
   computed once per vertex and cross to the fragment stage as `flat`
@@ -60,8 +67,8 @@ no compute. The last version tuned for Apple Silicon is kept as `legacy/mac-1.x`
 | Profile | Shadow map | Adds | For |
 | --- | --- | --- | --- |
 | Lite | 1024, 64 blocks | sky, water, waving plants | integrated graphics |
-| Balanced (default) | 1536, 96 blocks | bloom, smooth edges, puddles and sharp reflections, high clouds, lens flare | everyday play |
-| High | 2048, 128 blocks | light shafts, contact shade, blurred reflections on satin floors | mid-range cards |
+| Balanced (default) | 1536, 96 blocks | volumetric clouds, surface relief, bloom, smooth edges, puddles and sharp reflections, high clouds, lens flare | everyday play |
+| High | 2048, 128 blocks | finer clouds, distance-soft shadows, light shafts, contact shade, blurred reflections on satin floors | mid-range cards |
 | Cinematic | 4096, 160 blocks | more shaft and reflection steps | screenshots and video |
 | Adaptive | 1536, 96 blocks | shafts and contact shade; the shadow filter follows the frame rate | uneven loads |
 

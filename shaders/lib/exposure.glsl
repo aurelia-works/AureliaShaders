@@ -6,7 +6,7 @@
 #ifndef AURELIA_EXPOSURE_GLSL
 #define AURELIA_EXPOSURE_GLSL
 
-const float AURELIA_EV_MIN = -4.8;  // moonlit field: night stays night, not grey day
+const float AURELIA_EV_MIN = -5.5;  // moonlit field: night stays night, but the land under the moon can be read
 // Nether and End: no night to keep dark, and at -6.4 the 17.6x gain blew
 // lava, glowstone and fire out to cream (seen in game; vanilla lava is
 // orange). Their ambient and fog in lib/look.glsl are scaled by the same

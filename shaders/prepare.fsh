@@ -97,11 +97,11 @@ void main() {
         float below = smoothstep(0.0, -0.55, direction.y);
         vec3 rayDirection = direction.y < 0.012
             ? normalize(vec3(direction.xz, 0.012).xzy) : direction;
-        vec3 clear = aureliaScatter(altitude, rayDirection, sunDirection, AURELIA_SUN_IRRADIANCE, moonIrradiance, 20)
+        vec3 clear = aureliaScatter(altitude, rayDirection, sunDirection, AURELIA_SUN_IRRADIANCE, moonIrradiance * AURELIA_MOON_SKY, 20)
                    * mix(1.0, 0.45, below);
         clear = aureliaGradeClearSky(clear, direction, sunDirection);
         vec3 sky = mix(clear, aureliaOvercastRadiance(direction, underDeck), overcast);
-        sky += aureliaNightGlow(direction, night, overcast) + aureliaCityGlow(direction, night, overcast);
+        sky += 0.6 * aureliaNightGlow(direction, night, overcast) + 0.6 * aureliaCityGlow(direction, night, overcast);
         aureliaLut = vec4(sky, 1.0);
         return;
     }
@@ -119,7 +119,7 @@ void main() {
         // turn pink, for minutes after the ground has fallen into shadow.
         float cloudAltitude = max(altitude, 1600.0);
         light = AURELIA_SUN_IRRADIANCE * aureliaTransmittanceToSpace(cloudAltitude, muSun)
-              + moonIrradiance * aureliaTransmittanceToSpace(cloudAltitude, -muSun);
+              + (0.6 * moonIrradiance) * aureliaTransmittanceToSpace(cloudAltitude, -muSun);
     }
     aureliaLut = vec4(light, 1.0);
 }

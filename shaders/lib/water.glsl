@@ -22,8 +22,9 @@ uniform sampler2D noisetex;
 
 // Absorption and scattering per block (metre).
 // Pure water absorbs (0.34, 0.06, 0.015); dissolved organic matter adds
-// blue absorption and silt adds scattering, which turns it green-teal.
-const vec3  AURELIA_WATER_ABSORPTION = vec3(0.36, 0.09, 0.06);
+// blue absorption and silt adds scattering, which turns it a natural lake
+// green. With less blue loss, sand under a metre of water glowed cyan.
+const vec3  AURELIA_WATER_ABSORPTION = vec3(0.30, 0.105, 0.095);
 const float AURELIA_WATER_SCATTERING = 0.026;
 // Share of in-scattered light that leaves through the surface toward the
 // camera (a forward-peaked phase function sends most of it down).

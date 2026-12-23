@@ -10,6 +10,13 @@
 #include "/lib/waving.glsl"
 
 in vec4 mc_Entity;
+#ifdef AURELIA_RELIEF
+#ifndef AURELIA_MIDTEXCOORD_DECLARED
+#define AURELIA_MIDTEXCOORD_DECLARED
+in vec2 mc_midTexCoord;
+#endif
+flat out vec4 aureliaSprite; // this face's rectangle on the block atlas: centre, half size
+#endif
 
 out vec2 texcoord;
 out vec2 lmcoord;
@@ -22,6 +29,9 @@ flat out int aureliaBlockId; // block.properties ID, for lib/materials.glsl
 void main() {
     gl_Position = ftransform();
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+#ifdef AURELIA_RELIEF
+    aureliaSprite = vec4(mc_midTexCoord.xy, abs(texcoord - mc_midTexCoord.xy));
+#endif
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     lmcoord = clamp((lmcoord - 1.0 / 32.0) * (32.0 / 30.0), 0.0, 1.0);
     vertexColor = aureliaDecodeVertexColor(gl_Color);

@@ -23,7 +23,10 @@ uniform vec3 cameraPosition;
 #endif
 // Iris: the texture-space centre of the vertex's sprite. Top vertices of a
 // plant quad sit above it in the atlas (smaller v).
+#ifndef AURELIA_MIDTEXCOORD_DECLARED
+#define AURELIA_MIDTEXCOORD_DECLARED
 in vec2 mc_midTexCoord;
+#endif
 
 // Sway in blocks for one vertex, zero for anything that does not wave.
 // `uv` is the vertex's atlas coordinate, `worldPosition` its world position.

@@ -54,7 +54,10 @@ const float AURELIA_SUN_IRRADIANCE  = 18.0;
 // its ratio to the lamps: at 0.018 a lamp-lit wall stood ~240:1 over the night
 // around it, so towns were white dots on black. The launch film lights its
 // nights at about 20:1 (key 0.25 against lamps of 4.2), and so does this.
-const float AURELIA_MOON_IRRADIANCE = 0.10;
+const float AURELIA_MOON_IRRADIANCE = 0.24;
+// The share of it that lights the air. At full strength the moonlit sky read
+// as day while the land under it stayed black.
+const float AURELIA_MOON_SKY = 0.22;
 const float AURELIA_GROUND_ALBEDO   = 0.18;
 
 // Reserved texels on LUT row 128.

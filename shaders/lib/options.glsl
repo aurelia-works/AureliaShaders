@@ -30,6 +30,9 @@
 #define AURELIA_SUN_PATH_ROTATION -30.0 // [0.0 -10.0 -20.0 -30.0 -40.0] Sun path tilt in degrees
 #define AURELIA_CITY_GLOW // Warm urban skyglow on the night horizon
 #define AURELIA_MATERIALS // Block materials: metals, polished stone, concrete, glass and emissive lamps
+#define AURELIA_RELIEF // Block textures get real depth: bumps and grooves catch the light up close
+#define AURELIA_RELIEF_STRENGTH 1.00 // [0.50 0.75 1.00 1.50 2.00] Surface relief strength
+#define AURELIA_GROUND_VARIATION // Grass, leaves and soil vary in tone across the land instead of one flat colour
 #define AURELIA_SSR // Screen-space reflections on water, glass, metal, polished stone and wet streets
 //#define AURELIA_SSR_GLOSSY // Blurred reflections on satin surfaces too, not only mirrors and puddles
 #define AURELIA_SSR_STEPS 12 // [8 12 16 24] Reflection ray steps
@@ -50,6 +53,8 @@
 // pixels only, replaces the vanilla cloud slab while on. Lite keeps vanilla.
 #define AURELIA_FOG_HAZE // Height fog (thins with altitude) and a warm sun haze in the fog
 #define AURELIA_CLOUD_LAYER // Painted cloud layer: soft lit clouds drawn in the sky pass, replaces vanilla clouds
+#define AURELIA_CLOUD_VOLUME // Volumetric clouds with real height, lit from inside; off paints them flat (needs the cloud layer)
+#define AURELIA_CLOUD_STEPS 12 // [8 12 16 24] Volumetric cloud quality
 #define AURELIA_CLOUD_HIGH // High cirrus layer above the painted clouds (needs the cloud layer)
 #define AURELIA_CLOUDS_SOFT // Soft clouds: dissolved edges, core shading, sun rim, rain response
 

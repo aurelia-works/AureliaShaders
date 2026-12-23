@@ -37,6 +37,9 @@
 #include "/lib/ssr.glsl"
 #ifdef AURELIA_CLOUD_LAYER
     #include "/lib/clouds2d.glsl"
+#ifdef AURELIA_CLOUD_VOLUME
+#include "/lib/clouds3d.glsl"
+#endif
 #endif
 
 // The water column is measured whenever an option needs its thickness.
@@ -73,7 +76,12 @@ vec3 aureliaReflectedSky(vec3 r, vec3 sunDirection) {
     r = normalize(vec3(r.x, max(r.y, 0.0), r.z));
     vec3 sky = aureliaSkyRadiance(r, sunDirection);
 #ifdef AURELIA_CLOUD_LAYER
+#ifdef AURELIA_CLOUD_VOLUME
+    vec4 cumulus = aureliaMarchCumulus(r, sunDirection, aureliaMoonDirection(), rainStrength, 5, 0.5);
+    sky = sky * cumulus.a + cumulus.rgb;
+#else
     sky = aureliaApplyCloudLayer(sky, r, sunDirection, aureliaMoonDirection(), rainStrength);
+#endif
 #endif
     return sky;
 }
@@ -271,7 +279,7 @@ void main() {
         AureliaMaterial body = material;
         body.f0 = 0.0;
         float sunShadow;
-        vec3 lit = aureliaShade(albedo, face, lmcoord, playerPosition, body, 1.0, sunShadow);
+        vec3 lit = aureliaShade(albedo, face, face, lmcoord, playerPosition, body, 1.0, sunShadow);
 
         float specAlpha = aureliaAlpha(material.smoothness);
         float roughness = sqrt(specAlpha);

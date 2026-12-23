@@ -27,6 +27,9 @@
 #include "/lib/ssr.glsl"
 #ifdef AURELIA_CLOUD_LAYER
     #include "/lib/clouds2d.glsl"
+    #ifdef AURELIA_CLOUD_VOLUME
+uniform sampler2D colortex9; // half-size volumetric clouds (prepare2.fsh)
+    #endif
 #endif
 
 uniform sampler2D colortex0;
@@ -62,7 +65,20 @@ void main() {
         // High cirrus first: the main deck passes in front of it.
         color = aureliaApplyCirrusLayer(color, direction, aureliaSunDirection(), rainStrength);
 #endif
+#ifdef AURELIA_CLOUD_VOLUME
+        // Weights 1 2 1 each way: neighbours in the 2x2 dither block get equal
+        // say, so its four ray offsets cancel, and slanted edges come out
+        // smooth instead of toothed.
+        vec2 texel = 1.0 / vec2(textureSize(colortex9, 0));
+        vec4 cumulus = vec4(0.0);
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x)
+                cumulus += textureLod(colortex9, texcoord + vec2(x, y) * texel, 0.0)
+                         * (float((2 - abs(x)) * (2 - abs(y))) / 16.0);
+        color = color * cumulus.a + cumulus.rgb;
+#else
         color = aureliaApplyCloudLayer(color, direction, aureliaSunDirection(), aureliaMoonDirection(), rainStrength);
+#endif
     }
 #endif
 

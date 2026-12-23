@@ -10,6 +10,9 @@
 #include "/lib/debug.glsl"
 
 uniform sampler2D gtexture;
+#ifdef AURELIA_RELIEF
+#include "/lib/relief.glsl"
+#endif
 #ifndef AURELIA_TERRAIN_SOLID
 uniform float alphaTestRef;
 #endif
@@ -34,12 +37,21 @@ void main() {
     float ao = vertexColor.a;
     vec3 normal = normalize(worldNormal);
     AureliaMaterial material = aureliaMaterial(aureliaBlockId, albedo);
+#ifdef AURELIA_GROUND_VARIATION
+    albedo *= aureliaGroundTone(aureliaBlockId, playerPosition + cameraPosition);
+#endif
 #ifdef AURELIA_WET_TERRAIN
     aureliaWetSurface(albedo, material, normal, playerPosition, lmcoord.y);
 #endif
 
+    // Reflections and contact shade keep the flat face (the G-buffer below);
+    // only the light on it follows the relief.
+    vec3 lit = normal;
+#ifdef AURELIA_RELIEF
+    aureliaApplyRelief(lit, ao, texcoord, playerPosition, aureliaBlockId, material);
+#endif
     float shadow;
-    vec3 color = aureliaShade(albedo, normal, lmcoord, playerPosition, material, ao, shadow);
+    vec3 color = aureliaShade(albedo, lit, normal, lmcoord, playerPosition, material, ao, shadow);
     color = aureliaApplyFogTerms(color, fogTerms);
 
 #if AURELIA_DEBUG_VIEW == 1

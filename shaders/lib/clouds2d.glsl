@@ -1,3 +1,5 @@
+#ifndef AURELIA_CLOUDS2D_GLSL
+#define AURELIA_CLOUDS2D_GLSL
 // Painted 2D cloud layer (AURELIA_CLOUD_LAYER), drawn in deferred.fsh over the
 // sky pixels the world leaves visible, and in gbuffers_water's sky reflection.
 //
@@ -163,3 +165,5 @@ vec3 aureliaApplyCirrusLayer(vec3 sky, vec3 direction, vec3 sunDirection, float 
     float alpha = density * smoothstep(0.03, 0.25, direction.y) * 0.12;
     return mix(sky, cirrus, alpha);
 }
+
+#endif

@@ -37,13 +37,14 @@ const float AURELIA_BLOCK_LIGHT_DAY   = 0.45;
 const float AURELIA_MIN_LIGHT         = 0.011;
 // Daylight that has bounced into an enclosed space off lit ground and walls.
 // Only where the sky light level says the sky is near but mostly hidden.
-const float AURELIA_ROOM_BOUNCE       = 0.60;
+const float AURELIA_ROOM_BOUNCE       = 0.95;
 // Interreflection: light the LUT's sky integral cannot see, bounced between
 // nearby sunlit walls, streets and foliage. Physically the open sky alone
 // leaves a shaded wall about three stops under a sunlit one; neighbouring
 // lit surfaces lift that to the two-and-a-bit stops a city street shows.
 const float AURELIA_SKY_FILL          = 1.35;
-const float AURELIA_SKY_FILL_COLOUR   = 0.55; // how much of the sky's blue its fill light keeps
+const float AURELIA_SKY_FILL_COLOUR   = 0.55; // how much of the sky's blue its fill light keeps in the open
+const float AURELIA_SKY_FILL_INDOORS  = 0.22; // ... and under a roof, where the eye has only that light to call white
 
 // Block light irradiance at a light level (0..1). Level 15 is the source's
 // own block; each step is a block further away. A pure inverse square of that
@@ -73,6 +74,21 @@ vec3 aureliaRoomBounce(vec3 n, float skyLevel, float skyVisibility) {
     return aureliaLutTexel(AURELIA_LUT_SKY_DOWN).rgb * vec3(1.10, 1.00, 0.86)
          * (AURELIA_ROOM_BOUNCE * AURELIA_BOUNCE_LIGHT * enclosed * (1.0 - 0.6 * n.y));
 }
+
+#ifdef AURELIA_GROUND_VARIATION
+#ifndef AURELIA_NOISETEX_DECLARED
+#define AURELIA_NOISETEX_DECLARED
+uniform sampler2D noisetex;     // Iris built-in, 256x256 random bytes, linear
+#endif
+// Living ground is never one colour: patches of turf, leaves and soil run
+// drier and yellower or richer and darker over some twenty blocks.
+vec3 aureliaGroundTone(int id, vec3 world) {
+    if (id != 10037 && id != 10036 && (id < 10001 || id > 10004)) return vec3(1.0);
+    vec2 p = (world.xz + 0.35 * world.y) / 19.0;
+    float patch_ = textureLod(noisetex, p / 256.0, 0.0).b * 0.65 + textureLod(noisetex, p * 3.7 / 256.0, 0.0).b * 0.35;
+    return mix(vec3(0.76, 0.82, 0.80), vec3(1.20, 1.10, 0.98), patch_);
+}
+#endif
 
 // --- Rain on surfaces ------------------------------------------------------------
 #ifdef AURELIA_WET_SURFACES
@@ -209,8 +225,10 @@ vec3 aureliaDirect(vec3 albedo, vec3 n, vec3 v, vec3 l, vec3 irradiance, Aurelia
 }
 
 // Full shading of an opaque surface. albedo is linear and excludes the
-// vertex AO, which only occludes the indirect terms. Returns radiance.
-vec3 aureliaShade(vec3 albedo, vec3 n, vec2 lightLevel, vec3 playerPosition, AureliaMaterial m, float ao,
+// vertex AO, which only occludes the indirect terms. `n` is the shading normal
+// and `face` the flat surface under it, which receives the shadow. Returns
+// radiance.
+vec3 aureliaShade(vec3 albedo, vec3 n, vec3 face, vec2 lightLevel, vec3 playerPosition, AureliaMaterial m, float ao,
                   out float sunShadow) {
     vec3 v = -normalize(playerPosition); // surface to eye
     vec3 sunDir = aureliaSunDirection();
@@ -225,7 +243,7 @@ vec3 aureliaShade(vec3 albedo, vec3 n, vec2 lightLevel, vec3 playerPosition, Aur
     // Direct light needs a view of the sky at all: beyond the shadow map, and
     // under Potato's missing one, this keeps the sun out of caves.
     float openSky = smoothstep(0.30, 0.85, skyLevel);
-    vec2 shadowTerms = aureliaShadowTerms(playerPosition, n, skyLevel);
+    vec2 shadowTerms = aureliaShadowTerms(playerPosition, face, skyLevel);
     sunShadow = shadowTerms.x;
 
     // Seen from under water, a surface is lit through the water above it.
@@ -260,7 +278,8 @@ vec3 aureliaShade(vec3 albedo, vec3 n, vec2 lightLevel, vec3 playerPosition, Aur
     vec3 skyIrradiance = aureliaNoSky() ? vec3(0.0) : aureliaSkyAmbient(n, sunDir) * (skyVisibility * skyTint);
     // The eye white-balances to its surroundings. Left at the sky's own blue,
     // every shaded wall and every hall under a glass roof read as teal.
-    skyIrradiance = mix(vec3(aureliaLuma(skyIrradiance)), skyIrradiance, AURELIA_SKY_FILL_COLOUR)
+    skyIrradiance = mix(vec3(aureliaLuma(skyIrradiance)), skyIrradiance,
+                        mix(AURELIA_SKY_FILL_INDOORS, AURELIA_SKY_FILL_COLOUR, smoothstep(0.80, 1.0, skyLevel)))
                   * mix(vec3(1.0), vec3(1.22, 0.98, 0.72), aureliaGoldenHour());
     vec3 room = aureliaBlockLight(lightLevel.x);
     room += aureliaNoSky() ? aureliaNoSkyAmbient() * 1.5 : aureliaRoomBounce(n, skyLevel, skyVisibility);
@@ -289,7 +308,8 @@ vec3 aureliaShade(vec3 albedo, vec3 n, vec2 lightLevel, vec3 playerPosition, Aur
 // dielectric, full AO.
 vec3 aureliaForwardLight(vec3 albedo, vec3 worldNormal, vec2 lightLevel, vec3 playerPosition) {
     float shadow;
-    return aureliaShade(albedo, normalize(worldNormal), lightLevel, playerPosition, aureliaDefaultMaterial(), 1.0, shadow);
+    vec3 n = normalize(worldNormal);
+    return aureliaShade(albedo, n, n, lightLevel, playerPosition, aureliaDefaultMaterial(), 1.0, shadow);
 }
 
 // Fog is not applied here: the vertex stages evaluate the shared aerial

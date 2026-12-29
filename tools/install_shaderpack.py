@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import zipfile
+import zlib
 from pathlib import Path
 
 DEFAULT_NAME = "AureliaShaders.zip"
@@ -80,9 +81,8 @@ def build(root: Path, destination: Path) -> tuple[Path, str, int]:
 def verify(archive_path: Path, root: Path) -> list[str]:
     """Re-open the installed archive and confirm Iris can load it.
 
-    Checks the two things that actually break a shaderpack silently: the archive
-    root must contain ``shaders/`` and not ``AureliaShaders/shaders/``, and
-    ``shaders/shaders.properties`` must be present at the expected depth.
+    Check the Iris root layout and compare every packaged byte with the
+    selected source tree. Matching names alone cannot detect a stale pack.
     """
     problems: list[str] = []
     with zipfile.ZipFile(archive_path) as archive:
@@ -98,16 +98,24 @@ def verify(archive_path: Path, root: Path) -> list[str]:
         if not any(n == "shaders/lib/options.glsl" for n in names):
             problems.append("shaders/lib/options.glsl missing; option overrides will not apply")
 
-        # Every shader source Iris loads must be present in the archive.
-        expected = {
-            path.relative_to(root).as_posix()
-            for path in (root / "shaders").rglob("*")
-            if path.is_file()
-        }
-        missing = sorted(expected - set(names))
+        # Use the same manifest as build(), including its cache exclusions.
+        expected = {name: path for path, name in collect(root)}
+        present = set(names)
+        if len(names) != len(present):
+            problems.append("archive contains duplicate entry names")
+        missing = sorted(expected.keys() - present)
         if missing:
             problems.append(f"{len(missing)} file(s) in the tree are absent from the archive: "
                             f"{', '.join(missing[:6])}")
+        extra = sorted(present - expected.keys())
+        if extra:
+            problems.append(f"{len(extra)} unexpected archive entry/entries: {', '.join(extra[:6])}")
+        for name in sorted(expected.keys() & present):
+            try:
+                if archive.read(name) != expected[name].read_bytes():
+                    problems.append(f"archive content differs from source: {name}")
+            except (OSError, RuntimeError, zipfile.BadZipFile, zlib.error) as error:
+                problems.append(f"could not verify {name}: {error}")
         staged = {n for n in names if n.startswith("shaders/")}
         programs = sorted(
             {Path(n).stem for n in staged if n.endswith((".vsh", ".fsh"))}

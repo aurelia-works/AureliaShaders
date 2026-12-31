@@ -71,6 +71,8 @@ uniform int heldBlockLightValue;
 uniform int heldBlockLightValue2;
 uniform int heldItemId;
 uniform int heldItemId2;
+// From the player's eyes to the camera. Zero in first person.
+uniform vec3 relativeEyePosition;
 
 // LITE disables relief and SSR; use that to select the cheaper single-hand
 // path without exposing a second menu switch.
@@ -126,10 +128,9 @@ vec3 aureliaHeldLight(vec3 playerPosition, vec3 n, float placedLevel, out vec3 l
     lightDir = vec3(0.0, 1.0, 0.0);
     if (heldBlockLightValue <= 0 && heldBlockLightValue2 <= 0) return vec3(0.0);
 
-    // Slightly below camera eye: matches hand height in first person, stays
-    // inside the player's hitbox so it never clips into a wall, and works
-    // cleanly in third person too.
-    vec3 toLight = vec3(0.0, -0.20, 0.0) - playerPosition;
+    // Hand height, a little below the player's eyes. Positions here are measured
+    // from the camera, which stands several blocks away in third person.
+    vec3 toLight = vec3(0.0, -0.20, 0.0) - relativeEyePosition - playerPosition;
     float dist = length(toLight);
     lightDir = toLight / max(dist, 1e-3);
 

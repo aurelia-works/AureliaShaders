@@ -20,6 +20,8 @@
 #define AURELIA_FOG_DENSITY 1.00 // [0.70 0.85 0.90 1.00 1.20] Atmospheric fog density
 #define AURELIA_LAMP_LIGHT 1.00 // [0.60 0.80 1.00 1.25 1.50] How strongly lamps light their surroundings
 #define AURELIA_LAMP_GLOW 1.00 // [0.50 0.75 1.00 1.50 2.00] How brightly lamps, screens and lit signs glow
+#define AURELIA_HELD_LIGHT // Torches, lanterns and other lights held in either hand illuminate nearby blocks, water and mobs
+#define AURELIA_HELD_LIGHT_STRENGTH 1.00 // [0.50 0.75 1.00 1.25 1.50] Held light brightness
 #define AURELIA_BOUNCE_LIGHT 1.00 // [0.00 0.50 1.00 1.50 2.00] Daylight bounced into rooms and halls
 #define AURELIA_NIGHT_LIFT 0.16 // [0.08 0.12 0.16 0.20 0.22] Playable night ambient floor
 #define AURELIA_DEBUG_VIEW 0 // [0 1 2 3 4 5 6] Debug output mode

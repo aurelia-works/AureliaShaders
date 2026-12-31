@@ -132,6 +132,8 @@ def bench(shaders_root: Path, profile: str, args, batches, atlas) -> dict[str, f
     renderer = PreviewRenderer(
         shaders_root, width=args.width, height=args.height,
         overrides=overrides, undefined=undefined, enabled=enabled,
+        held_light=(args.held_light, 0),
+        held_item=(11001 if args.held_light > 0 else -1, -1),
     )
     try:
         timer = StageTimer()
@@ -172,6 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--whole", action="store_true", help="time the whole scene pass as one 'terrain' figure")
     parser.add_argument("--scene", choices=("island", "city"), default="island")
     parser.add_argument("--shaders", type=Path, default=shaders_root, help="shaders/ directory to measure (for A/B copies)")
+    parser.add_argument("--held-light", type=int, default=0, help="heldBlockLightValue for main hand (0..15)")
     args = parser.parse_args(argv)
     shaders_root = args.shaders.resolve()
 

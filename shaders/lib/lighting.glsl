@@ -66,6 +66,109 @@ vec3 aureliaBlockLight(float level) {
          * aureliaBlockFalloff(level) * smoothstep(0.0, 0.07, level));
 }
 
+#ifdef AURELIA_HELD_LIGHT
+uniform int heldBlockLightValue;
+uniform int heldBlockLightValue2;
+uniform int heldItemId;
+uniform int heldItemId2;
+
+// LITE disables relief and SSR; use that to select the cheaper single-hand
+// path without exposing a second menu switch.
+#if defined(AURELIA_RELIEF) || defined(AURELIA_SSR)
+#define AURELIA_HELD_LIGHT_FULL
+#endif
+
+// Light colour for a held item ID from item.properties, falling back to the
+// pack's own warm block-light colour for any unmapped or modded light item.
+vec3 aureliaHeldItemColor(int itemId, out float flame) {
+    flame = 0.0;
+    if (itemId == 11001) { flame = 1.0; return AURELIA_BLOCK_LIGHT_COLOR; }
+    if (itemId == 11002) { flame = 1.0; return vec3(1.00, 0.48, 0.18); }
+    if (itemId == 11003) return vec3(1.00, 0.78, 0.44);
+    if (itemId == 11004) { flame = 1.0; return vec3(0.32, 0.84, 1.00); }
+    if (itemId == 11005) return vec3(0.64, 0.94, 0.98);
+    if (itemId == 11006) return vec3(1.00, 0.24, 0.16);
+    if (itemId == 11007) return vec3(1.00, 0.92, 0.86);
+    if (itemId == 11008) return vec3(0.58, 0.96, 0.70);
+    if (itemId == 11009) return vec3(0.76, 0.46, 1.00);
+    return AURELIA_BLOCK_LIGHT_COLOR;
+}
+
+// Irradiance contributed by one held light source on top of `placedLevel`.
+// Stands directly on aureliaBlockLight() so falloff, range, day/night balance
+// and lamp-light scaling match placed torches. Screen-blending the level with
+// `placedLevel` adds smoothly to dim corners without washing out a lit room.
+vec3 aureliaHeldHandLight(int lightVal, int itemId, float dist, float facing, float placedLevel) {
+    // Soft-core distance prevents an over-bright hotspot on the floor right at
+    // the player's feet while keeping the real range intact at 6..15 blocks.
+    float effDist = sqrt(dist * dist + 0.55);
+    float reach = float(lightVal);
+    if (effDist >= reach) return vec3(0.0);
+    float heldLevel = clamp((reach - effDist) / 15.0, 0.0, 1.0);
+    float combined = placedLevel + heldLevel * (1.0 - placedLevel);
+    vec3 delta = aureliaBlockLight(combined) - aureliaBlockLight(placedLevel);
+    float flame;
+    vec3 itemColor = aureliaHeldItemColor(itemId, flame);
+    vec3 tint = itemColor / AURELIA_BLOCK_LIGHT_COLOR;
+    float scale = AURELIA_HELD_LIGHT_STRENGTH * facing * (aureliaNoSky() ? 2.8 : 1.0);
+#ifdef AURELIA_HELD_LIGHT_FULL
+    if (flame > 0.5) {
+        // Gentle, slow flame breath (~2.5%): alive without visible flicker.
+        scale *= 1.0 + 0.018 * sin(frameTimeCounter * 4.3) + 0.010 * sin(frameTimeCounter * 7.1 + 1.3);
+    }
+#endif
+    return max(delta, vec3(0.0)) * tint * scale;
+}
+
+// Total held-light irradiance at a player-space position and shading normal.
+// Early-outs when neither hand holds a light, leaving unlit frames untouched.
+vec3 aureliaHeldLight(vec3 playerPosition, vec3 n, float placedLevel, out vec3 lightDir) {
+    lightDir = vec3(0.0, 1.0, 0.0);
+    if (heldBlockLightValue <= 0 && heldBlockLightValue2 <= 0) return vec3(0.0);
+
+    // Slightly below camera eye: matches hand height in first person, stays
+    // inside the player's hitbox so it never clips into a wall, and works
+    // cleanly in third person too.
+    vec3 toLight = vec3(0.0, -0.20, 0.0) - playerPosition;
+    float dist = length(toLight);
+    lightDir = toLight / max(dist, 1e-3);
+
+    // Soft half-Lambert facing: faces turned to the player glow warmly,
+    // perpendicular walls stay readable, back faces keep a soft cave bounce.
+    float NdotL = dot(n, lightDir);
+    float facing = mix(0.30, 0.96, clamp(NdotL * 0.5 + 0.5, 0.0, 1.0));
+
+    vec3 total = vec3(0.0);
+#ifdef AURELIA_HELD_LIGHT_FULL
+    if (heldBlockLightValue > 0) {
+        total += aureliaHeldHandLight(heldBlockLightValue, heldItemId, dist, facing, placedLevel);
+    }
+    if (heldBlockLightValue2 > 0) {
+        float firstLevel = heldBlockLightValue > 0
+            ? clamp((float(heldBlockLightValue) - dist) / 15.0, 0.0, 1.0)
+            : 0.0;
+        float effectivePlaced = placedLevel + firstLevel * (1.0 - placedLevel);
+        total += aureliaHeldHandLight(heldBlockLightValue2, heldItemId2, dist, facing, effectivePlaced);
+    }
+#else
+    int bestVal = heldBlockLightValue;
+    int bestId = heldItemId;
+    if (heldBlockLightValue2 > bestVal) {
+        bestVal = heldBlockLightValue2;
+        bestId = heldItemId2;
+    }
+    total = aureliaHeldHandLight(bestVal, bestId, dist, facing, placedLevel);
+#endif
+
+#ifdef AURELIA_WATER_UNDERWATER
+    if (isEyeInWater == 1) {
+        total *= exp(-(AURELIA_WATER_ABSORPTION + AURELIA_WATER_SCATTERING) * (dist * 0.5));
+    }
+#endif
+    return total;
+}
+#endif
+
 // Light bounced into a room from the daylight outside it: the ground bounce
 // the LUT already holds, strongest where the sky level is halfway (inside a
 // doorway, under a deep canopy) and gone in the open, where the sky integral
@@ -288,6 +391,23 @@ vec3 aureliaShade(vec3 albedo, vec3 n, vec3 face, vec2 lightLevel, vec3 playerPo
     // not reach; the sky itself stays as dark as it is.
     skyIrradiance *= mix(AURELIA_NIGHT_FILL, 1.0, aureliaSunVisibility());
     vec3 room = aureliaBlockLight(lightLevel.x);
+#ifdef AURELIA_HELD_LIGHT
+    vec3 heldDir;
+    vec3 heldLight = aureliaHeldLight(playerPosition, n, clamp(lightLevel.x, 0.0, 1.0), heldDir);
+    room += heldLight;
+#ifdef AURELIA_HELD_LIGHT_FULL
+    if ((heldBlockLightValue > 0 || heldBlockLightValue2 > 0) && m.smoothness > 0.05) {
+        float NdotLLight = max(dot(n, heldDir), 0.0);
+        if (NdotLLight > 0.0) {
+            vec3 h = normalize(heldDir + v);
+            float specAlpha = max(alpha, 0.14);
+            vec3 fresnel = aureliaSchlick(f0, max(dot(v, h), 0.0));
+            color += fresnel * (aureliaGgx(max(dot(n, h), 0.0), specAlpha) * aureliaSmithVisibility(NdotV, NdotLLight, specAlpha))
+                   * heldLight * (NdotLLight * 0.18);
+        }
+    }
+#endif
+#endif
     room += aureliaNoSky() ? aureliaNoSkyAmbient() * 1.5 : aureliaRoomBounce(n, skyLevel, skyVisibility);
     vec3 indirect = skyIrradiance * (AURELIA_SKY_FILL + 0.4 * m.translucency)
                   + room + vec3(AURELIA_MIN_LIGHT * (AURELIA_NIGHT_LIFT / 0.16));

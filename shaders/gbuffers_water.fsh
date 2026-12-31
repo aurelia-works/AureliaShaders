@@ -176,6 +176,10 @@ void main() {
             // point says nothing about it, and drew hard shadow shapes.
             vec3 downwelling = aureliaWaterDownwelling(openSky, openSky, skyVisibility)
                              + aureliaBlockLight(lmcoord.x);
+#ifdef AURELIA_HELD_LIGHT
+            vec3 heldWaterDir;
+            downwelling += aureliaHeldLight(playerPosition, face, clamp(lmcoord.x, 0.0, 1.0), heldWaterDir);
+#endif
             vec3 below = aureliaWaterColumnRadiance(reflect(eyeToFragment, n), downwelling);
             vec3 refracted = refract(eyeToFragment, n, 1.333);
             color = below;
@@ -245,6 +249,17 @@ void main() {
             vec3 transmittance = exp(-extinction * (thickness + bedDepth));
             vec3 downwelling = aureliaWaterDownwelling(shadow.x * openSky, shadow.y * openSky, skyVisibility)
                              + aureliaBlockLight(lmcoord.x);
+#ifdef AURELIA_HELD_LIGHT
+            vec3 heldWaterDir;
+            vec3 heldWater = aureliaHeldLight(playerPosition, n, clamp(lmcoord.x, 0.0, 1.0), heldWaterDir);
+            downwelling += heldWater;
+#ifdef AURELIA_HELD_LIGHT_FULL
+            if (heldBlockLightValue > 0 || heldBlockLightValue2 > 0) {
+                glint += aureliaLightSpecular(n, v, heldWaterDir, max(glintAlpha, 0.09), vec3(AURELIA_WATER_F0))
+                       * heldWater * 0.65;
+            }
+#endif
+#endif
             vec3 body = aureliaWaterInscatter(downwelling, extinction, thickness) * tintRatio;
 #ifdef AURELIA_WATER_SHORE
             // A faint broken foam line where the surface meets a wall or a

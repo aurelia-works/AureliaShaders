@@ -861,6 +861,10 @@ class PreviewRenderer:
         underwater_eye: bool = False,
         enabled: set[str] | None = None,
         render_distance: float = 0.0,
+        held_light: tuple[int, int] = (0, 0),
+        held_item: tuple[int, int] = (-1, -1),
+        has_ceiling: bool = False,
+        has_skylight: bool = True,
     ) -> None:
         self.shaders_root = shaders_root
         self.width, self.height = width, height
@@ -880,6 +884,10 @@ class PreviewRenderer:
         # Iris's `far` (render distance in blocks). 0 keeps the pack's
         # far-dependent terms (border fog) off, as every earlier preview did.
         self.render_distance = float(render_distance)
+        self.held_light = (int(held_light[0]), int(held_light[1]))
+        self.held_item = (int(held_item[0]), int(held_item[1]))
+        self.has_ceiling = bool(has_ceiling)
+        self.has_skylight = bool(has_skylight)
         self.context = Context(width, height)
         self._programs: dict[str, Program] = {}
         self._geometry: dict[tuple, tuple[int, int, int]] = {}
@@ -1024,11 +1032,14 @@ class PreviewRenderer:
             # declares and reads it only under AURELIA_WATER_UNDERWATER, so this
             # is a no-op everywhere else.
             "isEyeInWater": 1 if self.underwater_eye else 0,
-            # Iris dimension uniforms: the preview is the Overworld. Unset,
-            # hasSkylight would read false and every shot would take the
-            # End's no-sky path (lib/sky.glsl aureliaNoSky).
-            "hasCeiling": False,
-            "hasSkylight": True,
+            # Iris dimension uniforms: the preview is the Overworld by default.
+            "hasCeiling": self.has_ceiling,
+            "hasSkylight": self.has_skylight,
+            # Iris held-light uniforms: 0 / -1 when nothing lit is held.
+            "heldBlockLightValue": self.held_light[0],
+            "heldBlockLightValue2": self.held_light[1],
+            "heldItemId": self.held_item[0],
+            "heldItemId2": self.held_item[1],
         }
 
     # -- frame ------------------------------------------------------------- #
